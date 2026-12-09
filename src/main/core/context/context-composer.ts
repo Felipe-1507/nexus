@@ -14,8 +14,11 @@ export interface ContextInput {
   projects?: Array<{ name: string; path: string; summary: string; available: boolean }>;
   /** O que o Claude pode fazer neste Workspace (modo somente leitura ou não). */
   capabilities: 'read-only' | 'full';
-  /** Segundo cérebro do Workspace: pasta e índice curto das notas. */
-  knowledge?: { dir: string; lines: string[]; omitted: number };
+  /**
+   * Segundo cérebro do Workspace. Com `file`, o índice fica num arquivo que o Claude lê só quando a tarefa precisa (o
+   * prompt fixo leva só o caminho): é o normal. Sem ele (não deu para gravar o arquivo), o índice curto vai embutido.
+   */
+  knowledge?: { dir: string; file?: string; lines?: string[]; omitted?: number };
 }
 
 /**
@@ -122,7 +125,9 @@ function knowledgeSection(
   const out = [
     '## Segundo cérebro (notas deste Workspace)',
     `As notas ficam em ${k.dir}, em Markdown compatível com o Obsidian ([[links]], #tags, frontmatter).`,
-    'Antes de responder sobre processos, sistemas, decisões ou rotinas, consulte as notas relevantes do índice.',
+    k.file
+      ? `Antes de responder sobre processos, sistemas, decisões ou rotinas, procure as notas relevantes no índice ${k.file} (uma nota por linha: caminho — título: resumo [#tags]) com Grep por palavras-chave e abra só as que precisar. Leia o índice inteiro só quando precisar da visão geral do Workspace. Se a tarefa não envolver as notas, não consulte nada.`
+      : 'Antes de responder sobre processos, sistemas, decisões ou rotinas, consulte as notas relevantes do índice.',
   ];
   if (capabilities === 'full') {
     out.push(
@@ -134,8 +139,10 @@ function knowledgeSection(
       '- Nunca guarde senhas, tokens ou dados pessoais sensíveis nas notas.',
     );
   }
+  if (k.file) return out;
+  const lines = k.lines ?? [];
   out.push('', 'Índice (caminho — título: resumo):');
-  out.push(...(k.lines.length ? k.lines : ['(nenhuma nota ainda)']));
-  if (k.omitted > 0) out.push(`(+${k.omitted} notas fora deste índice: procure na pasta com Glob/Grep)`);
+  out.push(...(lines.length ? lines : ['(nenhuma nota ainda)']));
+  if ((k.omitted ?? 0) > 0) out.push(`(+${k.omitted} notas fora deste índice: procure na pasta com Glob/Grep)`);
   return out;
 }

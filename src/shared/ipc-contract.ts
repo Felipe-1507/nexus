@@ -246,6 +246,11 @@ export const ipcContract = {
     input: z.object({ conversationId: z.uuid(), id: z.string() }),
     output: z.array(queuedMessageSchema),
   },
+  /** Enviar agora: interrompe a resposta atual e manda esta mensagem da fila em seguida. */
+  'chat:sendNow': {
+    input: z.object({ conversationId: z.uuid(), id: z.string() }),
+    output: z.array(queuedMessageSchema),
+  },
   /** Edita o texto de uma mensagem da fila antes da vez dela. Falha se ela já começou a ser enviada. */
   'chat:editQueued': { input: editQueuedSchema, output: z.array(queuedMessageSchema) },
   'chat:queues': {

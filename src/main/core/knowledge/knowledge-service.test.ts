@@ -71,16 +71,20 @@ describe('KnowledgeService', () => {
     expect(await knowledge.resolveLink(ws.id, 'X/Resumo')).toBe('X/Resumo.md');
   });
 
-  it('índice para o prompt com caminho, título, resumo e tags, respeitando o limite', async () => {
+  it('índice das notas num arquivo fora do vault, completo; o índice curto de reserva respeita o limite', async () => {
     const ws = workspaces.create({ name: 'A', ...base });
     note(ws.id, 'Processos/Fechamento.md', '# Fechamento Mensal\n\nRotina do dia 1 ao 5. #trabalho');
     const prompt = await knowledge.promptSection(ws.id);
     expect(prompt.dir).toBe(path.join(ws.rootPath, 'Conhecimentos'));
-    expect(prompt.lines).toEqual([
+    expect(prompt.file).toBe(path.join(ws.rootPath, '.nexus', 'indice-notas.md'));
+    expect(prompt.lines).toBeUndefined();
+    expect(fs.readFileSync(prompt.file!, 'utf8')).toContain(
       '- Processos/Fechamento.md — Fechamento Mensal: Rotina do dia 1 ao 5. #trabalho [#trabalho]',
-    ]);
+    );
     for (let i = 0; i < 200; i++) note(ws.id, `n${i}.md`, `# Nota ${i}\n\n${'texto '.repeat(20)}`);
-    const big = await knowledge.promptSection(ws.id);
+    await knowledge.promptSection(ws.id);
+    expect(fs.readFileSync(prompt.file!, 'utf8')).toContain('- n199.md — Nota 199');
+    const big = (await knowledge.index(ws.id)).promptLines();
     expect(big.lines.join('\n').length).toBeLessThanOrEqual(6200);
     expect(big.omitted).toBeGreaterThan(0);
   });
@@ -90,7 +94,7 @@ describe('KnowledgeService', () => {
     note(ws.id, 'Mapa.md', '# Mapa\n\nVisão geral. [[n0]] [[n1]] [[n2]] [[n3]]');
     for (let i = 0; i < 4; i++) note(ws.id, `n${i}.md`, `# Nota ${i}\n\n[[Mapa]]`);
     for (let i = 0; i < 200; i++) note(ws.id, `solta${i}.md`, `# Solta ${i}\n\n${'texto '.repeat(20)}`);
-    const prompt = await knowledge.promptSection(ws.id);
+    const prompt = (await knowledge.index(ws.id)).promptLines();
     expect(prompt.omitted).toBeGreaterThan(0);
     expect(prompt.lines[0]).toContain('Mapa.md');
     expect(prompt.lines.join('\n')).toContain('n0.md');
@@ -158,7 +162,9 @@ describe('abrir anexo (lua)', () => {
       await service.openAttachment(ws.id, 'P/Nota.md', 'contrato.pdf', true);
       expect(opened).toEqual([path.join(dir, 'P', 'contrato.pdf')]);
       expect(revealed).toEqual([path.join(dir, 'P', 'script.bat'), path.join(dir, 'P', 'contrato.pdf')]);
-      await expect(service.openAttachment(ws.id, 'P/Nota.md', 'sumiu.pdf')).rejects.toMatchObject({ code: 'NOT_FOUND' });
+      await expect(service.openAttachment(ws.id, 'P/Nota.md', 'sumiu.pdf')).rejects.toMatchObject({
+        code: 'NOT_FOUND',
+      });
     } finally {
       service.close();
     }

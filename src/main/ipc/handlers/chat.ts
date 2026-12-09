@@ -17,6 +17,7 @@ type ChatHandlers = Pick<
   | 'chat:enqueue'
   | 'chat:dequeue'
   | 'chat:editQueued'
+  | 'chat:sendNow'
   | 'chat:queues'
   | 'attachments:save'
   | 'attachments:thumb'
@@ -51,6 +52,7 @@ export function chatHandlers(
     'chat:dequeue': ({ conversationId, id }) => chat.dequeue(conversationId, id),
     'chat:editQueued': ({ conversationId, id, text }) => chat.editQueued(conversationId, id, text),
     'chat:queues': () => chat.allQueued(),
+    'chat:sendNow': ({ conversationId, id }) => chat.sendNow(conversationId, id),
     'chat:interrupt': async ({ conversationId }) => {
       await chat.interrupt(conversationId);
       return null;

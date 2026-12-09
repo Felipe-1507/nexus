@@ -185,6 +185,8 @@ export class GalaxyScene {
   /** Tour guiado em andamento (G9) e modo contemplativo. */
   private tour: { stops: TourStop[]; index: number; next: number } | null = null;
   private contemplative = false;
+  /** Giro ligado pelo botão: continua girando mesmo com zoom ou arrasto (só o botão desliga). */
+  private spinLocked = false;
   private frame = 0;
   private framed = false;
   private disposed = false;
@@ -300,7 +302,7 @@ export class GalaxyScene {
     });
     this.controls.addEventListener('start', () => {
       this.interacting = true;
-      this.autoRotate = false;
+      if (!this.spinLocked) this.autoRotate = false;
       this.fly = null;
       // Mexer na câmera assume o controle: o tour para.
       if (this.tour) this.stopTour();
@@ -585,6 +587,14 @@ export class GalaxyScene {
     this.controls.autoRotateSpeed = SPIN_SPEED;
     this.container.dataset.tour = '';
     this.callbacks.onTour?.(null);
+  }
+
+  /** Liga ou desliga o giro contínuo (botão Girar): sobrevive a zoom e arrasto. */
+  setSpin(on: boolean): void {
+    this.spinLocked = on;
+    this.container.dataset.spin = String(on);
+    if (!this.contemplative && !this.tour) this.controls.autoRotateSpeed = SPIN_SPEED;
+    this.wake();
   }
 
   /** Modo contemplativo: a câmera se afasta e a galáxia gira devagar (a tela esconde os controles). */
@@ -1438,10 +1448,11 @@ export class GalaxyScene {
     // Movimento ambiente (giro automático e animações): no ritmo do perfil, mais lento ou parado sem foco, e nunca
     // com movimento reduzido. A interação (arrastar, voar até um planeta) continua desenhando em todo quadro.
     const now = performance.now();
-    const animating = this.autoRotate || this.ambient.size > 0;
+    const spinning = this.autoRotate || (this.spinLocked && this.fly === null);
+    const animating = spinning || this.ambient.size > 0;
     const interval = animating
       ? ambientInterval({
-          fps: this.autoRotate || this.ambient.fast ? this.profile.ambientFps : this.profile.idleFps,
+          fps: spinning || this.ambient.fast ? this.profile.ambientFps : this.profile.idleFps,
           unfocusedFps: this.profile.unfocusedFps,
           focused: document.hasFocus(),
           reducedMotion: this.options.reducedMotion,
@@ -1459,7 +1470,7 @@ export class GalaxyScene {
     // Com o amortecimento, cada passo do giro se espalha pelos quadros seguintes. Sem interação, a câmera só é
     // atualizada nos quadros do movimento ambiente; mexendo nela (ou logo depois), em todo quadro.
     const steering = this.interacting || now < this.settleUntil || this.fly !== null;
-    this.controls.autoRotate = this.autoRotate && ambientDue;
+    this.controls.autoRotate = spinning && ambientDue;
     const moved = steering || ambientDue ? this.controls.update(dt) : false;
 
     // Parada (câmera quieta, ponteiro no mesmo lugar, nada mudou): não redesenha nem refaz o raycast.

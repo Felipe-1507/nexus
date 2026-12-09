@@ -188,7 +188,8 @@ export class Vault {
         if (e.isDirectory()) walk(path.join(abs, e.name), childRel);
         else if (e.isFile()) {
           const lower = childRel.toLowerCase();
-          if ((lower === want || lower.endsWith(`/${want}`)) && (!best || childRel.length < best.length)) best = childRel;
+          if ((lower === want || lower.endsWith(`/${want}`)) && (!best || childRel.length < best.length))
+            best = childRel;
         }
       }
     };

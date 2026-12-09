@@ -96,6 +96,12 @@ export function useEditQueued() {
   });
 }
 
+export function useSendQueuedNow() {
+  return useMutation({
+    mutationFn: (input: { conversationId: string; id: string }) => invoke('chat:sendNow', input),
+  });
+}
+
 export function useInterrupt() {
   return useMutation({ mutationFn: (conversationId: string) => invoke('chat:interrupt', { conversationId }) });
 }

@@ -60,6 +60,7 @@ export const IPC_CHANNELS = [
   'attachments:cleanup',
   'chat:dequeue',
   'chat:editQueued',
+  'chat:sendNow',
   'chat:queues',
   'context:get',
   'context:overview',

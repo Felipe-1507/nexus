@@ -6,6 +6,7 @@ import {
   Orbit,
   Palette,
   Paperclip,
+  RotateCw,
   Route,
   Search,
   SkipForward,
@@ -100,6 +101,10 @@ function Galaxy({
   // Exploração (G9): parada atual do tour e modo contemplativo.
   const [tour, setTour] = useState<{ index: number; total: number; stop: TourStop } | null>(null);
   const [contemplative, setContemplative] = useState(false);
+  // Giro contínuo ligado pelo botão: continua com zoom e arrasto.
+  const [spin, setSpin] = useState(false);
+  const spinRef = useRef(spin);
+  spinRef.current = spin;
   // Painel Home (GE1): números e atalhos sobre a galáxia. Só na tela principal; abrir e fechar não mexe na cena.
   const [home, setHome] = useState(false);
   const [awake, setAwake] = useState(true);
@@ -165,6 +170,7 @@ function Galaxy({
         },
       );
       scene.current.setSun(sunRef.current.name, sunRef.current.color);
+      scene.current.setSpin(spinRef.current);
     } catch (err) {
       setFailure(err instanceof Error ? err.message : String(err));
     }
@@ -175,6 +181,10 @@ function Galaxy({
   }, [openNote, workspaceId, panel, openAttachment]);
 
   useEffect(() => setAttachmentError(null), [selected]);
+
+  useEffect(() => {
+    scene.current?.setSpin(spin);
+  }, [spin]);
 
   useEffect(() => {
     scene.current?.setContemplative(contemplative);
@@ -347,6 +357,17 @@ function Galaxy({
                 <LayoutDashboard size={14} /> Painel
               </button>
             )}
+            <button
+              type="button"
+              className={TOOL_BUTTON}
+              title={spin ? 'Parar o giro' : 'Girar a galáxia sem parar (o zoom e o arrasto não interrompem)'}
+              onClick={() => setSpin((v) => !v)}
+              aria-pressed={spin}
+              data-testid="galaxy-spin-toggle"
+            >
+              <RotateCw size={14} className={spin ? 'animate-spin [animation-duration:3s]' : undefined} />{' '}
+              {spin ? 'Parar giro' : 'Girar'}
+            </button>
             <button
               type="button"
               className={TOOL_BUTTON}

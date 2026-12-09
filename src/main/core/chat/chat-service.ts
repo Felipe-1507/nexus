@@ -326,6 +326,22 @@ export class ChatService {
     return { sent: this.repo.listAttachmentIds(workspaceId), queued };
   }
 
+  /**
+   * Enviar agora: a mensagem passa para o início da fila e a resposta atual é interrompida. Ao parar, a fila segue e
+   * esta mensagem começa na hora; o Claude continua a mesma conversa, já com o que tinha feito até ali.
+   */
+  async sendNow(conversationId: string, id: string): Promise<QueuedMessage[]> {
+    this.requireConversation(conversationId);
+    const queue = this.queues.get(conversationId);
+    const index = queue?.findIndex((q) => q.id === id) ?? -1;
+    if (!queue || index < 0) throw new NexusError('NOT_FOUND', 'Essa mensagem já foi enviada.');
+    queue.unshift(...queue.splice(index, 1));
+    this.emitQueue(conversationId);
+    if (this.deps.sessions.isRunning(conversationId)) await this.interrupt(conversationId);
+    else void this.drain(conversationId);
+    return this.queued(conversationId);
+  }
+
   /** Tira uma mensagem da fila (o usuário desistiu dela). */
   dequeue(conversationId: string, id: string): QueuedMessage[] {
     this.requireConversation(conversationId);
@@ -919,9 +935,10 @@ export class ChatService {
         knowledgeDir,
       };
       settingSources = settings.settingSources;
-      const attachmentsDir = this.deps.attachments.dir(workspace.id);
-      additionalDirectories = [knowledgeDir, attachmentsDir];
-      roots.push(knowledgeDir, attachmentsDir);
+      // `.nexus` inclui os anexos e o índice das notas (lido sob demanda).
+      const metaDir = path.dirname(this.deps.attachments.dir(workspace.id));
+      additionalDirectories = [knowledgeDir, metaDir];
+      roots.push(knowledgeDir, metaDir);
     }
 
     // Conversa geral: lista os projetos do Workspace, para o Claude saber quais existem.

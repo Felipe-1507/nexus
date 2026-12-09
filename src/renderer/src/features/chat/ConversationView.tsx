@@ -1,4 +1,4 @@
-import { Pencil, X } from 'lucide-react';
+import { Pencil, SendHorizontal, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { Attachment } from '@shared/chat';
 import type { ModelChoice } from '@shared/models';
@@ -26,6 +26,7 @@ import {
   useConversations,
   useDequeueMessage,
   useEditQueued,
+  useSendQueuedNow,
   useEnqueueMessage,
   useInterrupt,
   useMessages,
@@ -53,6 +54,7 @@ export function ConversationView({ workspace, conversationId, claudeReady }: Con
   const enqueue = useEnqueueMessage();
   const dequeue = useDequeueMessage();
   const editQueued = useEditQueued();
+  const sendNow = useSendQueuedNow();
   const pending = useChat((s) => (conversationId ? s.pending[conversationId] : undefined));
   const send = useSendMessage();
   const interrupt = useInterrupt();
@@ -230,6 +232,7 @@ export function ConversationView({ workspace, conversationId, claudeReady }: Con
               items={queue}
               error={queueError}
               onRemove={(id) => dequeue.mutate({ conversationId, id })}
+              onSendNow={(id) => sendNow.mutate({ conversationId, id })}
               onEdit={(id, text) => editQueued.mutateAsync({ conversationId, id, text }).then(() => undefined)}
               onDismissError={() => useChat.getState().clearQueueError(conversationId)}
             />
@@ -308,11 +311,13 @@ function QueueList({
   error,
   onRemove,
   onEdit,
+  onSendNow,
   onDismissError,
 }: {
   items: Array<{ id: string; text: string; attachments: number }>;
   error?: string;
   onRemove: (id: string) => void;
+  onSendNow: (id: string) => void;
   onEdit: (id: string, text: string) => Promise<void>;
   onDismissError: () => void;
 }) {
@@ -325,6 +330,7 @@ function QueueList({
           label={`Na fila${items.length > 1 ? ` (${i + 1})` : ''}`}
           onRemove={onRemove}
           onEdit={onEdit}
+          onSendNow={onSendNow}
         />
       ))}
       {error && (
@@ -352,10 +358,12 @@ function QueueItem({
   label,
   onRemove,
   onEdit,
+  onSendNow,
 }: {
   item: { id: string; text: string; attachments: number };
   label: string;
   onRemove: (id: string) => void;
+  onSendNow: (id: string) => void;
   onEdit: (id: string, text: string) => Promise<void>;
 }) {
   const [editing, setEditing] = useState(false);
@@ -456,6 +464,15 @@ function QueueItem({
           </span>
         )}
       </span>
+      <button
+        type="button"
+        title="Para a resposta atual e envia esta mensagem já (o Claude continua de onde parou)"
+        onClick={() => onSendNow(item.id)}
+        className="flex shrink-0 items-center gap-1 rounded px-1.5 py-0.5 text-muted hover:bg-bg hover:text-text focus-visible:outline-2 focus-visible:outline-accent"
+        data-testid="queue-send-now"
+      >
+        <SendHorizontal size={12} /> Enviar agora
+      </button>
       <button
         type="button"
         aria-label={`Editar mensagem da fila: ${item.text.slice(0, 40)}`}

@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import path from 'node:path';
 import { NexusError } from '@shared/ipc-result';
 import type { GalaxyGraph, KnowledgeEvent, Note, NoteLinks, NoteTreeNode } from '@shared/knowledge';
@@ -8,9 +9,14 @@ import { Vault } from './vault';
 
 export interface KnowledgePrompt {
   dir: string;
-  lines: string[];
-  omitted: number;
+  /** Arquivo com o índice completo (o Claude procura nele sob demanda). Sem ele, o índice curto vai no prompt. */
+  file?: string;
+  lines?: string[];
+  omitted?: number;
 }
+
+/** Onde fica o índice das notas para o Claude: fora do vault (não aparece no Obsidian nem na galáxia). */
+export const NOTE_INDEX_FILE = path.join('.nexus', 'indice-notas.md');
 
 interface Entry {
   vault: Vault;
@@ -157,9 +163,30 @@ export class KnowledgeService {
   }
 
   /** O que vai ao prompt do Claude: onde ficam as notas e o índice curto. */
+  /**
+   * O que vai no prompt sobre as notas. O índice completo é gravado em `.nexus/indice-notas.md` (só quando muda) e o
+   * prompt leva apenas o caminho: assim o prompt fixo fica pequeno e estável (não muda a cada nota, então não quebra o
+   * cache). Se não der para gravar o arquivo, volta ao índice curto embutido.
+   */
   async promptSection(workspaceId: string): Promise<KnowledgePrompt> {
-    const { lines, omitted } = (await this.index(workspaceId)).promptLines();
-    return { dir: this.dir(workspaceId), lines, omitted };
+    const dir = this.dir(workspaceId);
+    const index = await this.index(workspaceId);
+    try {
+      const file = path.join(this.deps.workspaces.get(workspaceId).rootPath, NOTE_INDEX_FILE);
+      const all = index.promptLines(Number.MAX_SAFE_INTEGER).lines;
+      const text = ['# Índice das notas', 'Uma nota por linha: caminho — título: resumo [#tags].', '', ...all, ''].join(
+        '\n',
+      );
+      const current = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : null;
+      if (current !== text) {
+        fs.mkdirSync(path.dirname(file), { recursive: true });
+        fs.writeFileSync(file, text);
+      }
+      return { dir, file };
+    } catch {
+      const { lines, omitted } = index.promptLines();
+      return { dir, lines, omitted };
+    }
   }
 
   close(): void {

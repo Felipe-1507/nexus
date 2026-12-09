@@ -77,6 +77,8 @@ function fakeSessions() {
 
 /** Pasta dos anexos nos testes (o serviço real a deriva da pasta do Workspace). */
 const ATT_DIR = String.raw`C:\ws\.nexus\anexos`;
+/** `.nexus`: anexos e índice das notas (pasta liberada nas conversas de projeto). */
+const META_DIR = String.raw`C:\ws\.nexus`;
 
 const permissions = {
   canUseToolFor: vi.fn(() => async () => ({ behavior: 'deny' as const, message: 'x' })),
@@ -248,7 +250,7 @@ describe('anexos', () => {
       trustConfig: false,
     });
     await chat.send({ workspaceId: ws.id, projectId: project.id, text: 'oi' });
-    expect(sessions.turns[0]!.config.additionalDirectories).toContain(ATT_DIR);
+    expect(sessions.turns[0]!.config.additionalDirectories).toContain(META_DIR);
   });
 
   it('informa os anexos em uso: os de mensagens enviadas e os que esperam na fila', async () => {
@@ -335,6 +337,19 @@ describe('fila de mensagens enquanto o Claude responde', () => {
     sessions.turns[0]!.h.onDone(outcome('ok'));
     await flush();
     expect(sessions.turns).toHaveLength(1);
+  });
+
+  it('enviar agora: a mensagem passa à frente da fila, a resposta atual é interrompida e ela vai em seguida', async () => {
+    const { ws, conversationId } = await conversationWithRunningTurn();
+    chat.enqueue({ workspaceId: ws.id, conversationId, text: 'primeira' });
+    const [, urgent] = chat.enqueue({ workspaceId: ws.id, conversationId, text: 'complemento' });
+    const queued = await chat.sendNow(conversationId, urgent!.id);
+    expect(queued.map((q) => q.text)).toEqual(['complemento', 'primeira']);
+    expect(sessions.interrupt).toHaveBeenCalledWith(conversationId);
+    sessions.turns[0]!.h.onDone(outcome('parcial'));
+    await vi.waitFor(() => expect(sessions.turns).toHaveLength(2));
+    expect(sessions.turns[1]).toMatchObject({ text: 'complemento' });
+    await expect(chat.sendNow(conversationId, urgent!.id)).rejects.toThrow(/já foi enviada/);
   });
 
   it('dá para editar o texto de uma mensagem na fila, e é a versão editada que vai', async () => {
@@ -636,34 +651,38 @@ describe('ChatService', () => {
     expect(r.conversation).toMatchObject({ projectId: project.id, cwd: folder });
     expect(config).toMatchObject({
       cwd: folder,
-      additionalDirectories: [knowledge, ATT_DIR],
+      additionalDirectories: [knowledge, META_DIR],
       settingSources: ['user', 'project', 'local'],
     });
     expect(config.systemPromptAppend).toContain('Trabalho com planilhas.');
     expect(config.systemPromptAppend).toContain('Projeto "NOME"');
     expect(config.systemPromptAppend).toContain('API em Node e Prisma.');
     expect(permissions.canUseToolFor).toHaveBeenLastCalledWith(
-      expect.objectContaining({ roots: [folder, knowledge, ATT_DIR] }),
+      expect.objectContaining({ roots: [folder, knowledge, META_DIR] }),
     );
 
     expect(chat.listConversations(ws.id, project.id)).toHaveLength(1);
     expect(chat.listConversations(ws.id, null)).toHaveLength(0);
   });
 
-  it('o índice de notas vai ao prompt, mas nota nova não reabre a sessão', async () => {
+  it('o prompt leva o caminho do índice de notas (não o índice) e não muda com nota nova', async () => {
     const ws = workspaces.create({ name: 'Trabalho', ...base });
     knowledge.create(ws.id, '', 'Fechamento Mensal');
     const r = await chat.send({ workspaceId: ws.id, text: 'a' });
     const first = sessions.turns[0]!.config;
     expect(first.systemPromptAppend).toContain('Segundo cérebro');
-    expect(first.systemPromptAppend).toContain('- Fechamento Mensal.md — Fechamento Mensal');
+    const indexFile = path.join(ws.rootPath, '.nexus', 'indice-notas.md');
+    expect(first.systemPromptAppend).toContain(indexFile);
+    expect(first.systemPromptAppend).not.toContain('- Fechamento Mensal.md');
+    expect(fs.readFileSync(indexFile, 'utf8')).toContain('- Fechamento Mensal.md — Fechamento Mensal');
     expect(first.systemPromptAppend).toContain('Você é o curador');
     sessions.turns[0]!.h.onDone(outcome('ok'));
 
     knowledge.create(ws.id, '', 'Conciliação Bancária');
     await chat.send({ workspaceId: ws.id, conversationId: r.conversation.id, text: 'b' });
     const second = sessions.turns[1]!.config;
-    expect(second.systemPromptAppend).toContain('Conciliação Bancária');
+    expect(fs.readFileSync(indexFile, 'utf8')).toContain('Conciliação Bancária');
+    expect(second.systemPromptAppend).toBe(first.systemPromptAppend);
     expect(second.promptKey).toBe(first.promptKey);
 
     workspaces.setPermissionMode(ws.id, 'read_only');

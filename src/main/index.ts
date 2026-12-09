@@ -103,7 +103,10 @@ const devServerOrigin = devServerUrl ? new URL(devServerUrl).origin : undefined;
 // misturam dados. Exceções: os testes E2E isolam os dados numa pasta temporária (nunca vale para o app instalado), e
 // quem abre o app com `--user-data-dir` (o teste do pacote, por exemplo) escolheu a pasta e ela é respeitada.
 app.setName(BRAND.productName);
-app.setAppUserModelId(BRAND.appId);
+// Rodando pelo código, outro identificador no Windows: com o mesmo do app instalado, o atalho que o Windows cria para
+// as notificações do Electron ("Electron.lnk") passava a valer também para o Nexus instalado, que aparecia na barra de
+// tarefas com o ícone do Electron.
+app.setAppUserModelId(app.isPackaged ? BRAND.appId : `${BRAND.appId}.dev`);
 if (!app.isPackaged && process.env.NEXUS_USER_DATA_DIR) {
   app.setPath('userData', process.env.NEXUS_USER_DATA_DIR);
 } else if (!app.commandLine.hasSwitch('user-data-dir')) {
@@ -649,7 +652,6 @@ function showMainWindow(): void {
   win.show();
   win.focus();
 }
-
 
 function openWindow(splash: Splash | null): void {
   const win = createMainWindow({

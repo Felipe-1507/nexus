@@ -90,4 +90,14 @@ describe('lista de projetos na conversa geral', () => {
     expect(summarizeInstructions('   ')).toBe('');
     expect(summarizeInstructions('x'.repeat(300))).toHaveLength(160);
   });
+
+  it('notas sob demanda: o prompt leva a pasta, a orientação e o caminho do índice, sem as linhas do índice', () => {
+    const knowledge = { dir: 'C:\\ws\\Conhecimentos', file: 'C:\\ws\\.nexus\\indice-notas.md' };
+    const prompt = composeSystemPrompt({ ...base, capabilities: 'full', knowledge });
+    expect(prompt).toContain('As notas ficam em C:\\ws\\Conhecimentos');
+    expect(prompt).toContain('no índice C:\\ws\\.nexus\\indice-notas.md');
+    expect(prompt).toContain('com Grep');
+    expect(prompt).not.toContain('Índice (caminho — título: resumo):');
+    expect(prompt).toContain('Você é o curador');
+  });
 });
