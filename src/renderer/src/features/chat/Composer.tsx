@@ -1,10 +1,13 @@
-import { ArrowUp, Paperclip, Square } from 'lucide-react';
+import { ArrowUp, Paperclip, Square, X } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { ATTACHMENT_MAX_BYTES, ATTACHMENT_MAX_PER_MESSAGE, ATTACHMENT_MIMES, type Attachment } from '@shared/chat';
 import { cn } from '@renderer/lib/cn';
 import { invoke } from '@renderer/lib/ipc';
 import { AttachmentChip } from './AttachmentChip';
 import { readDraft, writeDraft } from './draft';
+
+/** Quanto tempo o aviso de anexo recusado fica na tela (o X fecha antes). */
+const ATTACH_ERROR_MS = 8000;
 
 interface ComposerProps {
   placeholder: string;
@@ -66,7 +69,13 @@ export function Composer({
     [],
   );
   const [uploading, setUploading] = useState(0);
-  const [attachError, setAttachError] = useState<string | null>(null);
+  // Objeto (não texto): o mesmo aviso repetido conta como novo e reinicia o prazo para sumir.
+  const [attachError, setAttachError] = useState<{ message: string } | null>(null);
+  useEffect(() => {
+    if (!attachError) return;
+    const timer = setTimeout(() => setAttachError(null), ATTACH_ERROR_MS);
+    return () => clearTimeout(timer);
+  }, [attachError]);
   const [dragging, setDragging] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
   const canAttach = Boolean(workspaceId) && !disabled;
@@ -104,6 +113,7 @@ export function Composer({
     if (ok) {
       setText('');
       setAttachments([]);
+      setAttachError(null);
     }
     ref.current?.focus();
   }
@@ -115,16 +125,16 @@ export function Composer({
     let room = ATTACHMENT_MAX_PER_MESSAGE - attachments.length;
     for (const file of files) {
       if (room <= 0) {
-        setAttachError(`No máximo ${ATTACHMENT_MAX_PER_MESSAGE} arquivos por mensagem.`);
+        setAttachError({ message: `No máximo ${ATTACHMENT_MAX_PER_MESSAGE} arquivos por mensagem.` });
         break;
       }
       const mime = file.type as Attachment['mime'];
       if (!ATTACHMENT_MIMES.includes(mime)) {
-        setAttachError(`"${file.name || 'arquivo'}": só imagens (PNG, JPG, GIF, WebP) e PDF.`);
+        setAttachError({ message: `"${file.name || 'arquivo'}": só imagens (PNG, JPG, GIF, WebP) e PDF.` });
         continue;
       }
       if (file.size > ATTACHMENT_MAX_BYTES) {
-        setAttachError(`"${file.name}" passa do limite de ${ATTACHMENT_MAX_BYTES / 1024 / 1024} MB.`);
+        setAttachError({ message: `"${file.name}" passa do limite de ${ATTACHMENT_MAX_BYTES / 1024 / 1024} MB.` });
         continue;
       }
       room--;
@@ -142,7 +152,7 @@ export function Composer({
         setAttachments((list) => [...list, { ...saved, thumb }]);
       } catch (err) {
         room++;
-        setAttachError(err instanceof Error ? err.message : String(err));
+        setAttachError({ message: err instanceof Error ? err.message : String(err) });
       } finally {
         setUploading((n) => n - 1);
       }
@@ -186,8 +196,19 @@ export function Composer({
             ))}
           {uploading > 0 && <span className="text-xs text-muted">Anexando…</span>}
           {attachError && (
-            <span role="alert" className="text-xs text-danger">
-              {attachError}
+            <span className="flex min-w-0 items-center gap-1 text-xs text-danger">
+              <span role="alert" className="min-w-0 break-words">
+                {attachError.message}
+              </span>
+              <button
+                type="button"
+                onClick={() => setAttachError(null)}
+                aria-label="Fechar aviso"
+                title="Fechar aviso"
+                className="shrink-0 rounded p-0.5 text-muted hover:text-text focus-visible:outline-2 focus-visible:outline-accent"
+              >
+                <X size={13} />
+              </button>
             </span>
           )}
         </div>

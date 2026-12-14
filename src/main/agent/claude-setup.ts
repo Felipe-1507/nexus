@@ -61,5 +61,17 @@ export function createConsoleOpener(env: NodeJS.ProcessEnv, spawnFn: typeof spaw
 
 /** Atualização do próprio Claude Code (`claude update`) numa janela de console, como o login. */
 export function updateCommand(cliPath: string): ConsoleCommand {
-  return { file: cliPath, args: ['update'] };
+  // A janela fica aberta no fim (com sucesso ou erro), para dar tempo de ler a mensagem.
+  const q = (t: string) => t.replace(/'/g, "''");
+  const script = [
+    "Write-Host 'Atualizando o Claude Code...'",
+    `& '${q(cliPath)}' update`,
+    "Write-Host ''",
+    "if ($LASTEXITCODE -ne 0) { Write-Host 'A atualização falhou. Se o erro falar em arquivo em uso, feche as conversas abertas (ou o Nexus) e tente de novo.' }",
+    `Read-Host 'Pressione Enter para fechar esta janela e voltar ao ${q(BRAND.productName)}'`,
+  ].join('; ');
+  return {
+    file: 'powershell.exe',
+    args: ['-NoProfile', '-EncodedCommand', Buffer.from(script, 'utf16le').toString('base64')],
+  };
 }
