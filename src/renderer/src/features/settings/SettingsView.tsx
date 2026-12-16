@@ -16,6 +16,7 @@ import { AppearanceColors } from './AppearanceColors';
 import { AttachmentsSection } from './AttachmentsSection';
 import { GlobalInstructions } from './GlobalInstructions';
 import { MobileSection } from './MobileSection';
+import { StartupSection } from './StartupSection';
 import { UsageWindowSection } from './UsageWindowSection';
 import { cn } from '@renderer/lib/cn';
 import {
@@ -53,6 +54,7 @@ export function SettingsView() {
           <ExtensionsSection />
           <Appearance />
           <WelcomeSection />
+          <StartupSection />
           <UsageWindowSection />
           <MobileSection />
           <DataFolders />

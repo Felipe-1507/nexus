@@ -26,6 +26,8 @@ export interface LaunchOptions {
   claude?: 'missing' | 'real';
   /** Variáveis extras (ex.: NEXUS_CLAUDE_MODEL=haiku nos testes reais). */
   env?: Record<string, string>;
+  /** Argumentos extras da linha de comando (ex.: `--hidden`). */
+  args?: string[];
   /** Simula a primeira execução: o aviso de privacidade ainda não foi confirmado. */
   firstRun?: boolean;
 }
@@ -58,7 +60,7 @@ export async function launchApp(userData = tempUserData(), options: LaunchOption
   // A tela de boas-vindas ficaria por cima de todo teste na primeira abertura do dia: só o teste dela a liga.
   env.NEXUS_NO_WELCOME = '1';
   const app = await electron.launch({
-    args: ['.'],
+    args: ['.', ...(options.args ?? [])],
     env: { ...env, ...options.env, NEXUS_USER_DATA_DIR: userData },
   });
   const page = await app.firstWindow();

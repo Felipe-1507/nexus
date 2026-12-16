@@ -126,6 +126,8 @@ export const IPC_CHANNELS = [
   'usageWindow:status',
   'usageWindow:setSettings',
   'usageWindow:start',
+  'startup:get',
+  'startup:set',
 ] as const;
 
 export type IpcChannel = (typeof IPC_CHANNELS)[number];

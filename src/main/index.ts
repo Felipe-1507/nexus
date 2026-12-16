@@ -93,6 +93,7 @@ import { resolveAppPaths } from './platform/paths';
 import { loadPreferences, type Preferences } from './platform/preferences';
 import { PreferencesStore } from './platform/preferences-store';
 import { runFile } from './platform/run';
+import { HIDDEN_ARG, setStartup, startupStatus } from './platform/startup';
 import { startMarker, takePreviousMarker } from './platform/run-marker';
 import { createWatcher } from './fs/watcher';
 import { createBackgroundMode, type BackgroundMode } from './window/background';
@@ -208,8 +209,9 @@ function bootstrap(): void {
 
   // Abertura animada, já com a cor de destaque do usuário. Os testes de ponta a ponta a desligam (nunca vale no app
   // instalado).
+  const startHidden = process.argv.includes(HIDDEN_ARG);
   const splash: Splash | null =
-    !app.isPackaged && process.env.NEXUS_NO_SPLASH === '1'
+    startHidden || (!app.isPackaged && process.env.NEXUS_NO_SPLASH === '1')
       ? null
       : openSplash({
           accent: activePalette().dark.accent,
@@ -310,7 +312,9 @@ function bootstrap(): void {
     return () => void powerSaveBlocker.stop(id);
   };
   const readyCliPath = async () => {
-    const status = await claude.get();
+    let status = await claude.get();
+    // Verificação feita cedo demais (o Windows ainda iniciando, sem rede): vale conferir de novo antes de desistir.
+    if (!status.ready) status = await claude.get(true);
     if (status.cli.state !== 'found' || !status.ready) {
       throw new NexusError('VALIDATION', 'O Claude Code não está disponível.');
     }
@@ -628,6 +632,8 @@ function bootstrap(): void {
     'usageWindow:status': () => starter.status(),
     'usageWindow:setSettings': (settings) => starter.setSettings(settings),
     'usageWindow:start': () => starter.startNow(),
+    'startup:get': () => startupStatus(),
+    'startup:set': ({ enabled }) => setStartup(enabled),
     ...contextHandlers(chat),
     ...permissionHandlers({ chat, permissions, workspaces, reveal: (p) => shell.showItemInFolder(p) }),
     'clipboard:write': ({ text }) => {
@@ -726,7 +732,7 @@ function bootstrap(): void {
     };
   }
 
-  openWindow(splash);
+  openWindow(splash, startHidden);
 }
 
 /** Traz a janela principal de volta (do segundo plano, minimizada ou atrás de outras). Não mexe na abertura animada. */
@@ -743,15 +749,17 @@ function showMainWindow(): void {
   win.focus();
 }
 
-function openWindow(splash: Splash | null): void {
+function openWindow(splash: Splash | null, hidden = false): void {
   const win = createMainWindow({
     preloadPath: fileURLToPath(new URL('../preload/index.cjs', import.meta.url)),
     url: devServerUrl ?? `${APP_ORIGIN}/index.html`,
     devTools: !app.isPackaged,
     ...(splash ? { reveal: (show: () => void) => splash.finish(show) } : {}),
+    ...(hidden ? { reveal: () => undefined } : {}),
   });
   mainWindow = win;
   background?.attach(win);
+  if (hidden) background?.markHidden();
   win.on('session-end', () => log.warn('O Windows está encerrando a sessão (session-end)'));
   watchWindowHealth(win, { log, showMessageBox: (w, options) => dialog.showMessageBox(w, options) });
 }

@@ -43,6 +43,8 @@ export interface BackgroundDeps {
 export interface BackgroundMode {
   /** Faz a janela esconder em vez de fechar. */
   attach: (win: BrowserWindow) => void;
+  /** O app abriu direto em segundo plano: a janela existe, mas ainda não foi mostrada. */
+  markHidden: () => void;
   /** O app está encerrando de verdade (a janela pode fechar). */
   markQuitting: () => void;
   /** "Fechar o Nexus": confirma e, se o usuário quiser, encerra. Devolve se encerrou. */
@@ -108,6 +110,9 @@ export function createBackgroundMode(deps: BackgroundDeps): BackgroundMode {
       win.on('session-end', () => {
         quitting = true;
       });
+    },
+    markHidden() {
+      hidden = true;
     },
     markQuitting() {
       quitting = true;

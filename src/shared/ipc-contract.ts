@@ -42,6 +42,7 @@ import { DARK_VARIANT_IDS } from './palette';
 import { claudeSessionSummarySchema, createProjectSchema, folderInspectionSchema, projectSchema } from './project';
 import type { IpcChannel } from './ipc-channels';
 import { mobilePasswordSchema, mobileStatusSchema } from './mobile';
+import { startupStatusSchema } from './startup';
 import { usageWindowSettingsSchema, usageWindowStatusSchema } from './usage-window';
 import {
   auditEntrySchema,
@@ -437,6 +438,8 @@ export const ipcContract = {
   'usageWindow:status': { input: z.undefined(), output: usageWindowStatusSchema },
   'usageWindow:setSettings': { input: usageWindowSettingsSchema, output: usageWindowStatusSchema },
   'usageWindow:start': { input: z.undefined(), output: usageWindowStatusSchema },
+  'startup:get': { input: z.undefined(), output: startupStatusSchema },
+  'startup:set': { input: z.object({ enabled: z.boolean() }), output: startupStatusSchema },
   'settings:setGlobalInstructions': {
     input: z.object({ text: z.string() }),
     output: z.object({ text: z.string() }),

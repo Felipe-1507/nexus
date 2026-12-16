@@ -96,3 +96,22 @@ test('fechar de vez termina mesmo com a tela travada (não fica pendurado no Ger
     removeUserData(userData);
   }
 });
+
+test('aberto junto com o Windows: começa sem janela e o ícone a mostra', async () => {
+  const { app, page, userData } = await launchApp(undefined, { args: ['--hidden'] });
+  try {
+    const visible = () => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().some((w) => w.isVisible()));
+    await page.waitForTimeout(1_500);
+    expect(await visible()).toBe(false);
+    await app.evaluate(() =>
+      (globalThis as never as { __nexusBackground: { showWindow: () => void } }).__nexusBackground.showWindow(),
+    );
+    await expect.poll(visible).toBe(true);
+    await page.getByRole('button', { name: 'Configurações' }).first().click();
+    // Rodando pelo código a opção fica indisponível: o teste nunca mexe na inicialização do Windows.
+    await expect(page.getByTestId('startup-enabled')).toBeDisabled();
+  } finally {
+    await app.close();
+    removeUserData(userData);
+  }
+});
