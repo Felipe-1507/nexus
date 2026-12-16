@@ -93,6 +93,15 @@ test('liga nas Configurações, entra com a senha no celular e desconecta pelo c
     await expect(home.getByTestId('mobile-workspace')).toHaveCount(5);
     await phone.waitForTimeout(800);
     await shot(phone, 'start');
+    // Rolando até o fim, o último cartão fica acima da barra flutuante.
+    const bar = (await phone.getByRole('navigation', { name: 'Áreas' }).boundingBox())!;
+    expect(874 - (bar.y + bar.height)).toBeLessThan(16);
+    await home.evaluate((el) => el.scrollTo(0, el.scrollHeight / 4));
+    await shot(phone, 'glass');
+    await home.evaluate((el) => el.scrollTo(0, el.scrollHeight));
+    const lastCard = (await home.getByTestId('mobile-workspace').last().boundingBox())!;
+    expect(lastCard.y + lastCard.height).toBeLessThanOrEqual(bar.y);
+    await home.evaluate((el) => el.scrollTo(0, 0));
     expect(await phone.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(402);
     // O planeta está sempre em movimento: toca onde ele está agora, como um dedo.
     const planet = (await home.getByRole('button', { name: 'Ir para Estudos' }).boundingBox())!;

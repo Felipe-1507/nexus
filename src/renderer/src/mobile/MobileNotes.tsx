@@ -36,7 +36,7 @@ export function MobileNotes({ workspaceId, onOpen }: { workspaceId: string; onOp
           />
         </label>
       </header>
-      <main className="min-h-0 flex-1 overflow-y-auto px-2 py-2">
+      <main className="under-tabbar min-h-0 flex-1 overflow-y-auto px-2 pt-2">
         {tree.isError && (
           <p role="alert" className="p-3 text-sm text-danger">
             {tree.error.message}

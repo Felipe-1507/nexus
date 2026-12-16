@@ -70,7 +70,7 @@ export function MobileHome({
   );
 
   return (
-    <main className="home-sky min-h-0 flex-1 overflow-y-auto overflow-x-hidden" data-testid="mobile-home">
+    <main className="home-sky under-tabbar min-h-0 flex-1 overflow-y-auto overflow-x-hidden" data-testid="mobile-home">
       <header className="flex items-start gap-3 px-5 pt-3">
         <div className="min-h-14 min-w-0 flex-1">
           {welcome.data && (
@@ -86,7 +86,7 @@ export function MobileHome({
           type="button"
           aria-label="Sair"
           onClick={onLogout}
-          className="-mr-2 grid size-11 shrink-0 place-items-center text-muted"
+          className="glass grid size-11 shrink-0 place-items-center rounded-full text-text/75 transition-transform active:scale-90"
         >
           <LogOut size={18} />
         </button>
@@ -94,7 +94,7 @@ export function MobileHome({
 
       <Orbits workspaces={workspaces} activity={activity} onWorkspace={onWorkspace} />
 
-      <div className="space-y-6 px-4 pb-6">
+      <div className="space-y-6 px-4">
         {error && (
           <p role="alert" className="text-sm text-danger">
             {error.message}

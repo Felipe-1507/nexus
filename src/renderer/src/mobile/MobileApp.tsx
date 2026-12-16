@@ -234,7 +234,18 @@ function Main({ onLoggedOut }: { onLoggedOut: () => void }) {
               />
             </Suspense>
           )}
-          <nav aria-label="Áreas" className="safe-bottom flex shrink-0 border-t border-border bg-titlebar">
+          <nav
+            aria-label="Áreas"
+            className="tabbar glass absolute inset-x-4 z-5 mx-auto flex max-w-sm rounded-full p-1"
+          >
+            <span
+              aria-hidden
+              className="glass-lens absolute inset-y-1 left-1 rounded-full"
+              style={{
+                width: `calc((100% - 0.5rem) / ${TABS.length})`,
+                transform: `translateX(${TABS.findIndex((t) => t.id === tab) * 100}%)`,
+              }}
+            />
             {TABS.map(({ id, label, Icon }) => (
               <button
                 key={id}
@@ -242,8 +253,8 @@ function Main({ onLoggedOut }: { onLoggedOut: () => void }) {
                 aria-current={tab === id ? 'page' : undefined}
                 onClick={() => setTab(id)}
                 className={cn(
-                  'flex flex-1 flex-col items-center gap-0.5 pt-2 pb-1 text-[11px]',
-                  tab === id ? 'text-accent' : 'text-muted',
+                  'relative flex flex-1 flex-col items-center justify-center gap-0.5 rounded-full text-[10px] font-medium transition-[color,scale] duration-200 active:scale-90',
+                  tab === id ? 'text-accent' : 'text-text/75',
                 )}
               >
                 <Icon size={20} />

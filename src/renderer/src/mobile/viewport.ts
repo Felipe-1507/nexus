@@ -4,8 +4,11 @@ export function followKeyboard(): void {
   if (!viewport) return;
   const update = () => {
     const root = document.documentElement;
-    root.style.setProperty('--app-height', `${viewport.height}px`);
-    root.dataset.keyboard = window.innerHeight - viewport.height > 120 ? 'open' : 'closed';
+    const covered = window.innerHeight - viewport.height;
+    // Sem teclado vale a altura da tela (CSS): no app da Tela de Início o `visualViewport` pode vir menor do que ela.
+    if (covered > 1) root.style.setProperty('--app-height', `${viewport.height}px`);
+    else root.style.removeProperty('--app-height');
+    root.dataset.keyboard = covered > 120 ? 'open' : 'closed';
     // O Safari rola a página para mostrar o campo; com a altura certa isso só deixaria um vão embaixo.
     window.scrollTo(0, 0);
   };

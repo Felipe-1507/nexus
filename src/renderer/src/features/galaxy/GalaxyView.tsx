@@ -426,7 +426,7 @@ export function Galaxy({
             className={cn(
               'pointer-events-none absolute text-xs text-white/50',
               remote
-                ? cn('bottom-3 left-3', (note || tour) && 'hidden')
+                ? cn('bottom-[var(--tabbar,0.75rem)] left-3', (note || tour) && 'hidden')
                 : panel
                   ? 'top-[3.75rem] left-3'
                   : 'top-4 right-4',
@@ -463,7 +463,7 @@ export function Galaxy({
           className={cn(
             'absolute overflow-y-auto rounded-2xl border border-white/10 bg-black/60 p-4 backdrop-blur',
             panel
-              ? 'right-3 bottom-3 left-3 max-h-[55%]'
+              ? 'right-3 bottom-[var(--tabbar,0.75rem)] left-3 max-h-[55%]'
               : home
                 ? 'right-4 bottom-4 max-h-[calc(100%-6rem)] w-80'
                 : 'bottom-4 left-4 max-h-[calc(100%-6rem)] w-80',
@@ -688,7 +688,7 @@ function TourCaption({
       aria-live="polite"
       className={cn(
         'absolute rounded-2xl border border-white/10 bg-black/60 px-4 py-3 backdrop-blur',
-        panel ? 'right-3 bottom-3 left-3' : 'bottom-10 left-1/2 w-80 -translate-x-1/2',
+        panel ? 'right-3 bottom-[var(--tabbar,0.75rem)] left-3' : 'bottom-10 left-1/2 w-80 -translate-x-1/2',
       )}
     >
       <p className="text-[11px] tracking-wide text-white/45 uppercase" data-testid="tour-step">

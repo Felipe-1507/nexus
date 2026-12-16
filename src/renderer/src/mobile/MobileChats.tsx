@@ -111,7 +111,7 @@ export function MobileChats({
         </ul>
       </header>
 
-      <main className="min-h-0 flex-1 overflow-y-auto px-2 py-3">
+      <main className="under-tabbar min-h-0 flex-1 overflow-y-auto px-2 pt-3">
         {error && (
           <p role="alert" className="p-3 text-sm text-danger">
             {error.message}
