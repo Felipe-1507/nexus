@@ -123,7 +123,24 @@ test('liga nas Configurações, entra com a senha no celular e desconecta pelo c
     await phone.getByRole('button', { name: 'Voltar' }).click();
 
     const areas = phone.getByRole('navigation', { name: 'Áreas' });
-    await areas.getByRole('button', { name: 'Notas' }).click();
+    // Arrastar a gota com o dedo: a aba só troca ao soltar.
+    const tabs = (await areas.boundingBox())!;
+    const y = tabs.y + tabs.height / 2;
+    const at = (tab: number) => tabs.x + (tabs.width * (tab + 0.5)) / 4;
+    const touch = await phone.context().newCDPSession(phone);
+    const finger = (type: 'touchStart' | 'touchMove' | 'touchEnd', x?: number) =>
+      touch.send('Input.dispatchTouchEvent', { type, touchPoints: x === undefined ? [] : [{ x, y }] });
+    await finger('touchStart', at(1));
+    for (const step of [1.2, 1.5, 1.8, 2.1]) await finger('touchMove', at(step));
+    await expect(areas.locator('[data-dragging="true"]')).toBeVisible();
+    await expect(areas.getByRole('button', { name: 'Conversas' })).toHaveAttribute('aria-current', 'page');
+    await shot(phone, 'drag');
+    await finger('touchEnd');
+    await expect(areas.getByRole('button', { name: 'Notas' })).toHaveAttribute('aria-current', 'page');
+    // Depois de um arraste, o toque simples continua valendo.
+    await areas.getByRole('button', { name: 'Conversas' }).tap();
+    await expect(areas.getByRole('button', { name: 'Conversas' })).toHaveAttribute('aria-current', 'page');
+    await areas.getByRole('button', { name: 'Notas' }).tap();
     await phone.getByRole('button', { name: 'Sistemas' }).click();
     await shot(phone, 'notes');
     await phone.getByRole('button', { name: 'Servidor' }).click();

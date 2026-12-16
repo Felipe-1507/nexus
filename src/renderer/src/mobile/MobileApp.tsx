@@ -1,5 +1,4 @@
 import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/react-query';
-import { FileText, House, MessageSquare, Orbit } from 'lucide-react';
 import { lazy, Suspense, useEffect, useState, type FormEvent } from 'react';
 import { BRAND } from '@shared/brand';
 import { ErrorBoundary } from '@renderer/components/ErrorBoundary';
@@ -14,18 +13,10 @@ import { MobileChats } from './MobileChats';
 import { MobileConversation } from './MobileConversation';
 import { MobileHome } from './MobileHome';
 import { MobileNote, MobileNotes } from './MobileNotes';
-import { cn } from '@renderer/lib/cn';
+import { MobileTabBar, type Tab } from './MobileTabBar';
 
 // O 3D é pesado: só vem para o celular quando a galáxia é aberta.
 const Galaxy = lazy(() => import('@renderer/features/galaxy/GalaxyView').then((m) => ({ default: m.Galaxy })));
-
-type Tab = 'home' | 'chats' | 'notes' | 'galaxy';
-const TABS = [
-  { id: 'home', label: 'Início', Icon: House },
-  { id: 'chats', label: 'Conversas', Icon: MessageSquare },
-  { id: 'notes', label: 'Notas', Icon: FileText },
-  { id: 'galaxy', label: 'Galáxia', Icon: Orbit },
-] as const;
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -234,34 +225,7 @@ function Main({ onLoggedOut }: { onLoggedOut: () => void }) {
               />
             </Suspense>
           )}
-          <nav
-            aria-label="Áreas"
-            className="tabbar glass absolute inset-x-4 z-5 mx-auto flex max-w-sm rounded-full p-1"
-          >
-            <span
-              aria-hidden
-              className="glass-lens absolute inset-y-1 left-1 rounded-full"
-              style={{
-                width: `calc((100% - 0.5rem) / ${TABS.length})`,
-                transform: `translateX(${TABS.findIndex((t) => t.id === tab) * 100}%)`,
-              }}
-            />
-            {TABS.map(({ id, label, Icon }) => (
-              <button
-                key={id}
-                type="button"
-                aria-current={tab === id ? 'page' : undefined}
-                onClick={() => setTab(id)}
-                className={cn(
-                  'relative flex flex-1 flex-col items-center justify-center gap-0.5 rounded-full text-[10px] font-medium transition-[color,scale] duration-200 active:scale-90',
-                  tab === id ? 'text-accent' : 'text-text/75',
-                )}
-              >
-                <Icon size={20} />
-                {label}
-              </button>
-            ))}
-          </nav>
+          <MobileTabBar tab={tab} onTab={setTab} />
           {note !== undefined && (
             <div className="absolute inset-0 z-10 flex flex-col bg-bg">
               <MobileNote

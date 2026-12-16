@@ -19,6 +19,14 @@ body {
   height: var(--app-height, 100dvh);
 }
 
+/* Sem barra de rolagem à vista: rola com o dedo, como nos apps do iPhone. */
+* {
+  scrollbar-width: none;
+}
+*::-webkit-scrollbar {
+  display: none;
+}
+
 /* Abaixo de 16 px, o Safari dá zoom sozinho ao tocar no campo. */
 input,
 textarea,
@@ -134,7 +142,7 @@ select {
 
 /* Barra flutuante: o conteúdo passa por baixo dela. --tabbar = da borda da tela até logo acima da barra. */
 :root {
-  --tabbar-gap: max(0.6rem, calc(env(safe-area-inset-bottom) - 1rem));
+  --tabbar-gap: max(0.4rem, calc(env(safe-area-inset-bottom) - 1.6rem));
   --tabbar: calc(var(--tabbar-gap) + 3.75rem + 0.6rem);
 }
 .tabbar {
@@ -174,7 +182,14 @@ select {
     inset 0 1px 1px rgb(255 255 255 / 0.4),
     0 2px 10px rgb(0 0 0 / 0.18);
   /* Passa um pouco do ponto e volta, como uma gota. */
-  transition: transform 0.5s cubic-bezier(0.3, 1.45, 0.45, 1);
+  transition:
+    transform 0.5s cubic-bezier(0.3, 1.45, 0.45, 1),
+    scale 0.25s ease-out;
+}
+/* Na mão: cresce um pouco e segue o dedo sem atraso. */
+.glass-lens[data-dragging='true'] {
+  scale: 1.08 1.14;
+  transition: scale 0.2s ease-out;
 }
 @media (prefers-reduced-motion: reduce) {
   .glass-lens {
