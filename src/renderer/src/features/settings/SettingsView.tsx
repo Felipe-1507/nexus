@@ -49,6 +49,7 @@ export function SettingsView() {
           <h1 className="text-lg font-semibold tracking-tight">Configurações</h1>
         </div>
         <div className="space-y-6">
+          <AppUpdateSection />
           <ClaudeStatusPanel />
           <GlobalInstructions />
           <ExtensionsSection />
@@ -59,7 +60,6 @@ export function SettingsView() {
           <MobileSection />
           <DataFolders />
           <BackupSection />
-          <AppUpdateSection />
           <AttachmentsSection />
           <ThresholdsSection />
           <Privacy />
