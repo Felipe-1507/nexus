@@ -867,6 +867,8 @@ describe('sincronizar com o Claude Code', () => {
     const { conv } = await imported();
     transcripts[SESSION]!.messages.push(tUser('u2', 'feita no VS Code'), tAssistant('a2', 'respondida no VS Code'));
     const before = updatedAt(conv.id);
+    // O relógio precisa andar: em máquina rápida tudo cabe no mesmo milissegundo e a data sairia igual.
+    await new Promise((resolve) => setTimeout(resolve, 20));
 
     expect(await chat.syncFromClaudeCode(conv.id)).toEqual({ added: 2 });
     expect(texts(conv.id)).toEqual([
