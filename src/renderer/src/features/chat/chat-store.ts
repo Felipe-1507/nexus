@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import type { Activity, ApiRetry, Attachment, ChatEvent, QueuedMessage } from '@shared/chat';
+import type { MobileSnapshot } from '@shared/mobile';
 import type { PermissionRequest } from '@shared/permissions';
 
 /** Resposta sendo gerada agora: o rascunho visível e o que o Claude já fez. */
@@ -49,6 +50,8 @@ interface ChatState {
   clearQueueError: (conversationId: string) => void;
   /** Recompõe as filas de mensagens (ex.: depois de recarregar a tela). */
   loadQueues: (queues: Array<{ conversationId: string; items: QueuedMessage[] }>) => void;
+  /** Troca tudo o que está em andamento pelo estado informado (o celular, ao conectar ou voltar). */
+  restore: (snapshot: MobileSnapshot) => void;
   apply: (event: ChatEvent) => void;
 }
 
@@ -105,6 +108,19 @@ export const useChat = create<ChatState>()((set) => ({
       const { [conversationId]: _gone, ...rest } = s.queueError;
       return { queueError: rest };
     }),
+  restore: (snapshot) =>
+    set(() => {
+      const pending: Record<string, PermissionRequest[]> = {};
+      for (const r of snapshot.pending) (pending[r.conversationId] ??= []).push(r);
+      const now = Date.now();
+      return {
+        pending,
+        queue: Object.fromEntries(snapshot.queues.map((q) => [q.conversationId, q.items])),
+        live: Object.fromEntries(
+          snapshot.live.map(({ conversationId, ...turn }) => [conversationId, { ...turn, lastEventAt: now }]),
+        ),
+      };
+    }),
   apply: (event) =>
     set((s) => {
       const id = event.conversationId;
@@ -121,7 +137,10 @@ export const useChat = create<ChatState>()((set) => ({
         }
         case 'turn-start':
         case 'spontaneous-start':
-          return { live: { ...s.live, [id]: freshTurn(event.assistantMessageId) } };
+          // O aviso pode chegar depois do próprio envio: a resposta já em andamento é mantida.
+          return s.live[id]?.assistantMessageId === event.assistantMessageId
+            ? s
+            : { live: { ...s.live, [id]: freshTurn(event.assistantMessageId) } };
         case 'queue':
           return {
             queue: { ...s.queue, [id]: event.items },

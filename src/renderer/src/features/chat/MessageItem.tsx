@@ -14,11 +14,14 @@ export function MessageItem({
   message,
   workspaceId,
   canUndo = false,
+  remote = false,
 }: {
   message: ChatMessage;
   workspaceId: string;
   /** Só a última resposta oferece "Desfazer". */
   canUndo?: boolean;
+  /** No celular: sem os cartões de arquivo, que abrem programas do computador. */
+  remote?: boolean;
 }) {
   if (message.role === 'user') {
     return (
@@ -78,7 +81,7 @@ export function MessageItem({
           {message.error}
         </p>
       )}
-      <ChangedFiles message={message} workspaceId={workspaceId} canUndo={canUndo} />
+      {!remote && <ChangedFiles message={message} workspaceId={workspaceId} canUndo={canUndo} />}
       <Details activities={message.activities} usage={message.usage} model={message.model} />
     </div>
   );

@@ -41,6 +41,7 @@ import { modelCatalogSchema, modelChoiceSchema, modelOptionSchema } from './mode
 import { DARK_VARIANT_IDS } from './palette';
 import { claudeSessionSummarySchema, createProjectSchema, folderInspectionSchema, projectSchema } from './project';
 import type { IpcChannel } from './ipc-channels';
+import { mobilePasswordSchema, mobileStatusSchema } from './mobile';
 import {
   auditEntrySchema,
   permissionDecisionSchema,
@@ -426,6 +427,12 @@ export const ipcContract = {
     }),
     output: z.null(),
   },
+  /** Página do Nexus para o celular, pela rede do Tailscale. */
+  'mobile:status': { input: z.undefined(), output: mobileStatusSchema },
+  'mobile:setEnabled': { input: z.object({ enabled: z.boolean() }), output: mobileStatusSchema },
+  /** Cria ou troca a senha (desconecta todos os aparelhos). */
+  'mobile:setPassword': { input: z.object({ password: mobilePasswordSchema }), output: mobileStatusSchema },
+  'mobile:disconnectAll': { input: z.undefined(), output: mobileStatusSchema },
   'settings:setGlobalInstructions': {
     input: z.object({ text: z.string() }),
     output: z.object({ text: z.string() }),

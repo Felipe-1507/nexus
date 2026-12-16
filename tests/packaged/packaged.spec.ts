@@ -112,6 +112,26 @@ test('o app empacotado abre, mostra o aviso de privacidade, encontra o Claude Co
   expect(log).not.toMatch(/\[(error|warn)\]/);
 });
 
+test('a página do celular abre de dentro do pacote, só no endereço do Tailscale', async () => {
+  const app = await launchPackaged();
+  try {
+    const status = (await app.page.evaluate(async () => {
+      await window.nexus.invoke('mobile:setPassword', { password: 'senha-so-do-teste' });
+      return window.nexus.invoke('mobile:setEnabled', { enabled: true });
+    })) as { ok: true; data: { urls: string[]; problem: string | null } };
+    test.skip(status.data.urls.length === 0, `sem página neste computador: ${status.data.problem}`);
+    const url = status.data.urls[0]!;
+    expect(url).toMatch(/^http:\/\/100\.\d+\.\d+\.\d+:3377$/);
+    const html = await (await fetch(url)).text();
+    const script = /src="[^"]*?(assets\/[^"]+\.js)"/.exec(html)![1]!;
+    expect((await fetch(`${url}/${script}`)).status).toBe(200);
+    expect((await fetch(`${url}/icon.png`)).status).toBe(200);
+    await expect(fetch('http://127.0.0.1:3377')).rejects.toThrow();
+  } finally {
+    await close(app);
+  }
+});
+
 test('conversa de verdade a partir do pacote', async () => {
   test.skip(process.env.NEXUS_LIVE_TESTS !== '1', 'gasta cota do plano; rode com NEXUS_LIVE_TESTS=1');
   const app = await launchPackaged();

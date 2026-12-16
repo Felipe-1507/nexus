@@ -14,7 +14,7 @@ import {
   X,
 } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { PALETTE } from '@shared/brand';
 import { CHAT_EVENT_CHANNEL, type ChatEvent } from '@shared/chat';
 import { KNOWLEDGE_EVENT_CHANNEL, type GalaxyGraph, type KnowledgeEvent } from '@shared/knowledge';
@@ -52,6 +52,15 @@ import type { Conversation } from '@shared/chat';
 /** `full`: tela principal (clicar num planeta abre a nota). `panel`: aba do painel direito, ao lado do chat. */
 export type GalaxyMode = 'full' | 'panel';
 
+/**
+ * A galáxia no celular: mesma cena, no arranjo do painel lateral. O que abre programas ou muda algo no computador some,
+ * e notas e conversas abrem nas telas do celular.
+ */
+export interface GalaxyRemote {
+  onOpenNote: (path: string) => void;
+  onOpenConversation: (conversationId: string, projectId: string | null) => void;
+}
+
 /** A galáxia do Workspace ativo em 3D. A nota escolhida abre no painel direito. */
 export function GalaxyView({ mode = 'full' }: { mode?: GalaxyMode }) {
   const workspace = useActiveWorkspace();
@@ -76,21 +85,30 @@ export function GalaxyView({ mode = 'full' }: { mode?: GalaxyMode }) {
   );
 }
 
-function Galaxy({
+export function Galaxy({
   workspaceId,
   knowledgeDir,
   sun,
   mode,
+  remote,
 }: {
   workspaceId: string;
   knowledgeDir: string;
   /** O sol do centro: o nome e a cor do Workspace. */
   sun: { name: string; color: string };
   mode: GalaxyMode;
+  remote?: GalaxyRemote;
 }) {
   const panel = mode === 'panel';
   const graph = useGalaxyGraph(workspaceId);
-  const openNote = useLayout((s) => s.openNote);
+  const openInPanel = useLayout((s) => s.openNote);
+  const remoteRef = useRef(remote);
+  remoteRef.current = remote;
+  const openNote = useCallback(
+    (workspace: string, path: string) =>
+      remoteRef.current ? remoteRef.current.onOpenNote(path) : openInPanel(workspace, path),
+    [openInPanel],
+  );
   const container = useRef<HTMLDivElement>(null);
   const scene = useRef<GalaxyScene | null>(null);
   const current = useRef<GalaxyGraph | null>(null);
@@ -127,9 +145,11 @@ function Galaxy({
     [graph.data],
   );
   current.current = graph.data ?? null;
-  const chosen = useGalaxyQuality().data?.quality ?? DEFAULT_GALAXY_QUALITY;
+  // A qualidade escolhida é para a placa de vídeo do computador: o celular usa o Automático, a partir da Alta.
+  const saved = useGalaxyQuality().data?.quality ?? DEFAULT_GALAXY_QUALITY;
+  const chosen = remote ? 'auto' : saved;
   // Automático: nível atual desta sessão (começa no Ultra e desce quando a cena avisa que ficou lenta).
-  const [autoStep, setAutoStep] = useState(0);
+  const [autoStep, setAutoStep] = useState(remote ? 1 : 0);
   const level = chosen === 'auto' ? AUTO_STEPS[autoStep]! : chosen;
   const profile = GALAXY_PROFILES[level];
   const chosenRef = useRef(chosen);
@@ -155,7 +175,7 @@ function Galaxy({
           },
           onMoon: (i, name) => {
             const note = current.current?.notes[i];
-            if (note) openAttachment(note.path, name);
+            if (note && !remoteRef.current) openAttachment(note.path, name);
           },
           onTour: setTour,
         },
@@ -296,6 +316,7 @@ function Galaxy({
       data-testid="galaxy-view"
       data-mode={mode}
       onMouseMove={wakeControls}
+      onPointerDown={wakeControls}
     >
       <div ref={container} className="absolute inset-0" data-testid="galaxy-canvas" />
 
@@ -341,7 +362,10 @@ function Galaxy({
       {data && data.notes.length > 0 && !contemplative && (
         <>
           <div
-            className={cn('absolute flex gap-1.5', panel ? 'top-[3.4rem] right-3' : 'top-10 right-4')}
+            className={cn(
+              'absolute flex gap-1.5',
+              remote ? 'top-16 right-3' : panel ? 'top-[3.4rem] right-3' : 'top-10 right-4',
+            )}
             role="toolbar"
             aria-label="Explorar a galáxia"
           >
@@ -396,11 +420,16 @@ function Galaxy({
             onSearch={(m) => scene.current?.setSearch(m)}
             onFrame={(m) => scene.current?.frameNotes(m)}
             panel={panel}
+            onOpenHit={remote ? (hit) => remote.onOpenConversation(hit.conversationId, hit.projectId) : undefined}
           />
           <p
             className={cn(
               'pointer-events-none absolute text-xs text-white/50',
-              panel ? 'top-[3.75rem] left-3' : 'top-4 right-4',
+              remote
+                ? cn('bottom-3 left-3', (note || tour) && 'hidden')
+                : panel
+                  ? 'top-[3.75rem] left-3'
+                  : 'top-4 right-4',
             )}
             data-testid="galaxy-stats"
           >
@@ -462,21 +491,24 @@ function Galaxy({
                     />
                     <button
                       type="button"
-                      className="min-w-0 flex-1 truncate text-left text-white/80 hover:text-white hover:underline"
+                      disabled={Boolean(remote)}
+                      className="min-w-0 flex-1 truncate text-left text-white/80 enabled:hover:text-white enabled:hover:underline"
                       title={`${MOON_LABELS[moonKind(name)]}: abrir ${name}`}
                       onClick={() => openAttachment(note.path, name)}
                     >
                       {moonName(name)}
                     </button>
-                    <button
-                      type="button"
-                      aria-label={`Mostrar ${moonName(name)} na pasta`}
-                      title="Mostrar na pasta"
-                      className="shrink-0 text-white/40 opacity-0 group-hover:opacity-100 hover:text-white focus:opacity-100"
-                      onClick={() => openAttachment(note.path, name, true)}
-                    >
-                      <FolderOpen size={12} />
-                    </button>
+                    {!remote && (
+                      <button
+                        type="button"
+                        aria-label={`Mostrar ${moonName(name)} na pasta`}
+                        title="Mostrar na pasta"
+                        className="shrink-0 text-white/40 opacity-0 group-hover:opacity-100 hover:text-white focus:opacity-100"
+                        onClick={() => openAttachment(note.path, name, true)}
+                      >
+                        <FolderOpen size={12} />
+                      </button>
+                    )}
                   </li>
                 ))}
               </ul>
@@ -498,14 +530,16 @@ function Galaxy({
             <Button variant="primary" className="min-w-0 flex-1" onClick={() => openNote(workspaceId, note.path)}>
               <FileText size={14} /> Abrir nota
             </Button>
-            <Button
-              aria-label="Editar planeta"
-              aria-expanded={editing}
-              title="Editar a aparência deste planeta"
-              onClick={() => setEditing((e) => !e)}
-            >
-              <Palette size={14} />
-            </Button>
+            {!remote && (
+              <Button
+                aria-label="Editar planeta"
+                aria-expanded={editing}
+                title="Editar a aparência deste planeta"
+                onClick={() => setEditing((e) => !e)}
+              >
+                <Palette size={14} />
+              </Button>
+            )}
           </div>
           {editing && styles?.[selected] && (
             <PlanetEditor
@@ -702,6 +736,7 @@ function SearchBox({
   onSearch,
   onFrame,
   panel,
+  onOpenHit,
 }: {
   graph: GalaxyGraph;
   workspaceId: string;
@@ -709,6 +744,8 @@ function SearchBox({
   onSearch: (matches: number[] | null) => void;
   onFrame: (matches: number[]) => void;
   panel: boolean;
+  /** Como abrir um trecho de conversa (padrão: no chat do computador). */
+  onOpenHit?: (hit: SearchHit) => void;
 }) {
   const [query, setQuery] = useState('');
   const [active, setActive] = useState(0);
@@ -732,7 +769,8 @@ function SearchBox({
   }
 
   function pickChat(hit: SearchHit) {
-    openSearchHit(workspaceId, hit);
+    if (onOpenHit) onOpenHit(hit);
+    else openSearchHit(workspaceId, hit);
     setQuery('');
   }
 

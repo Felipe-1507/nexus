@@ -119,6 +119,10 @@ export const IPC_CHANNELS = [
   'code:rename',
   'code:reveal',
   'code:watch',
+  'mobile:status',
+  'mobile:setEnabled',
+  'mobile:setPassword',
+  'mobile:disconnectAll',
 ] as const;
 
 export type IpcChannel = (typeof IPC_CHANNELS)[number];

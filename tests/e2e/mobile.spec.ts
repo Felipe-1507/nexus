@@ -1,0 +1,180 @@
+import { chromium, expect, test, type Browser, type Page } from '@playwright/test';
+import fs from 'node:fs';
+import path from 'node:path';
+import { launchApp, removeUserData, tempUserData } from './launch';
+
+// Página do celular. Usa o Edge do Windows no tamanho do iPhone 16 Pro e o próprio computador no lugar do Tailscale.
+
+const PASSWORD = 'senha-so-do-teste';
+const shot = (page: Page, name: string) => page.screenshot({ path: `test-results/mobile-${name}.png` });
+
+async function openPhone(): Promise<{ browser: Browser; phone: Page }> {
+  const browser = await chromium.launch({ channel: 'msedge' });
+  const context = await browser.newContext({
+    viewport: { width: 402, height: 874 },
+    deviceScaleFactor: 2,
+    isMobile: true,
+    hasTouch: true,
+    colorScheme: 'dark',
+  });
+  return { browser, phone: await context.newPage() };
+}
+
+async function createWorkspace(page: Page, name: string): Promise<{ id: string; rootPath: string }> {
+  const r = (await page.evaluate(
+    (n) => window.nexus.invoke('workspaces:create', { name: n, color: 'violet', icon: 'layers' }),
+    name,
+  )) as { ok: true; data: { id: string; rootPath: string } };
+  await page.reload();
+  await page.getByTestId('chat-view').waitFor();
+  return r.data;
+}
+
+async function turnOn(page: Page): Promise<string> {
+  await page.getByRole('button', { name: 'Configurações' }).first().click();
+  const section = page.getByTestId('mobile-settings');
+  await expect(section.getByTestId('mobile-enabled')).toBeDisabled();
+  await section.getByTestId('mobile-password').fill(PASSWORD);
+  await section.getByRole('button', { name: 'Salvar senha' }).click();
+  await section.getByTestId('mobile-enabled').click();
+  await expect(section.getByTestId('mobile-enabled')).toBeChecked();
+  await section.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: 'test-results/mobile-settings.png' });
+  return (await section.getByTestId('mobile-url').textContent())!.trim();
+}
+
+async function enter(phone: Page, url: string): Promise<void> {
+  await phone.goto(url);
+  await phone.getByLabel('Senha').fill(PASSWORD);
+  await phone.getByRole('button', { name: 'Entrar' }).click();
+  await expect(phone.getByTestId('mobile-app')).toHaveAttribute('data-online', 'true');
+}
+
+test('liga nas Configurações, entra com a senha no celular e desconecta pelo computador', async () => {
+  const { app, page, userData } = await launchApp(tempUserData(), { env: { NEXUS_MOBILE_HOST: '127.0.0.1' } });
+  let browser: Browser | undefined;
+  try {
+    const ws = await createWorkspace(page, 'Pelo celular');
+    const folder = path.join(ws.rootPath, 'Conhecimentos', 'Sistemas');
+    fs.mkdirSync(folder, { recursive: true });
+    fs.writeFileSync(path.join(folder, 'Servidor.md'), '# Servidor\n\nVeja [[Backup]] e [[Inexistente]].\n');
+    fs.writeFileSync(path.join(folder, 'Backup.md'), '# Backup\n\nRoda toda noite.\n');
+    const project = await page.evaluate(
+      (workspaceId) => window.nexus.invoke('projects:create', { workspaceId, kind: 'managed', name: 'Intranet' }),
+      ws.id,
+    );
+    expect(project).toMatchObject({ ok: true });
+    const url = await turnOn(page);
+    let phone: Page;
+    ({ browser, phone } = await openPhone());
+    const problems: string[] = [];
+    phone.on('pageerror', (e) => problems.push(e.message));
+    phone.on('console', (m) => {
+      if (m.type() === 'error' && !m.text().includes('401')) problems.push(m.text());
+    });
+
+    await phone.goto(url);
+    await phone.getByLabel('Senha').fill('errada-errada');
+    await phone.getByRole('button', { name: 'Entrar' }).click();
+    await expect(phone.getByRole('alert')).toHaveText('Senha incorreta.');
+    await shot(phone, 'login');
+    await enter(phone, url);
+
+    await expect(phone.getByRole('list', { name: 'Workspaces' })).toContainText('Pelo celular');
+    await expect(phone.getByTestId('mobile-folder')).toHaveCount(2);
+    await phone.getByRole('button', { name: /^Intranet/ }).click();
+    await shot(phone, 'home');
+    const icon = await phone.request.get(`${url}/touch-icon.png`);
+    expect(icon.ok()).toBe(true);
+    fs.writeFileSync('test-results/mobile-touch-icon.png', await icon.body());
+    await phone.getByRole('button', { name: 'Nova conversa em Intranet' }).click();
+    await expect(phone.getByRole('textbox', { name: 'Mensagem' })).toBeVisible();
+    await shot(phone, 'new');
+    await phone.getByRole('button', { name: 'Voltar' }).click();
+
+    const areas = phone.getByRole('navigation', { name: 'Áreas' });
+    await areas.getByRole('button', { name: 'Notas' }).click();
+    await phone.getByRole('button', { name: 'Sistemas' }).click();
+    await shot(phone, 'notes');
+    await phone.getByRole('button', { name: 'Servidor' }).click();
+    await phone.getByRole('link', { name: 'Inexistente' }).click();
+    await expect(phone.getByRole('alert')).toContainText('ainda não existe');
+    await phone.getByRole('link', { name: 'Backup' }).click();
+    await expect(phone.getByTestId('mobile-note')).toContainText('Roda toda noite.');
+    await shot(phone, 'note');
+    // A nota muda no computador e o celular mostra sozinho.
+    fs.writeFileSync(path.join(folder, 'Backup.md'), '# Backup\n\nRoda duas vezes por dia.\n');
+    await expect(phone.getByTestId('mobile-note')).toContainText('Roda duas vezes por dia.', { timeout: 10_000 });
+    await phone.getByRole('button', { name: 'Voltar' }).click();
+    await phone.getByRole('button', { name: 'Voltar' }).click();
+
+    await areas.getByRole('button', { name: 'Galáxia' }).click();
+    await expect(phone.getByTestId('galaxy-canvas')).toHaveAttribute('data-ready', 'true', { timeout: 30_000 });
+    await phone.getByLabel('Buscar nota na galáxia').fill('Servidor');
+    await phone.getByTestId('search-note').first().tap();
+    await expect(phone.getByRole('region', { name: 'Planeta selecionado' })).toContainText('Servidor');
+    await expect(phone.getByRole('button', { name: 'Editar planeta' })).toHaveCount(0);
+    await phone.waitForTimeout(2_000);
+    await shot(phone, 'galaxy');
+    await phone.getByRole('button', { name: 'Abrir nota' }).click();
+    await expect(phone.getByTestId('mobile-note')).toBeVisible();
+    await phone.getByRole('button', { name: 'Voltar' }).click();
+    await areas.getByRole('button', { name: 'Conversas' }).click();
+    // Nada passa da largura da tela.
+    expect(await phone.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(402);
+    expect(problems).toEqual([]);
+
+    await page.getByTestId('mobile-settings').getByRole('button', { name: 'Desconectar todos' }).click();
+    await expect(phone.getByLabel('Senha')).toBeVisible({ timeout: 10_000 });
+  } finally {
+    await browser?.close();
+    await app.close();
+    removeUserData(userData);
+  }
+});
+
+test.describe('com o Claude Code real', () => {
+  test.skip(process.env.NEXUS_LIVE_TESTS !== '1', 'gasta cota do plano; rode com NEXUS_LIVE_TESTS=1');
+  test.setTimeout(240_000);
+
+  test('envia pelo celular, aprova a permissão e o computador mostra a mesma conversa', async () => {
+    const userData = tempUserData();
+    const { app, page } = await launchApp(userData, {
+      claude: 'real',
+      env: { NEXUS_CLAUDE_MODEL: 'haiku', NEXUS_MOBILE_HOST: '127.0.0.1' },
+    });
+    let browser: Browser | undefined;
+    try {
+      const ws = await createWorkspace(page, 'Pelo celular');
+      await page.evaluate((id) => window.nexus.invoke('workspaces:setPermissionMode', { id, mode: 'ask' }), ws.id);
+      const url = await turnOn(page);
+      let phone: Page;
+      ({ browser, phone } = await openPhone());
+      await enter(phone, url);
+      await phone.getByRole('button', { name: /Nova conversa/ }).click();
+      await phone
+        .getByRole('textbox', { name: 'Mensagem' })
+        .fill('Crie o arquivo celular.txt com o texto "oi" usando a ferramenta Write. Depois responda só: PRONTO.');
+      await phone.getByRole('button', { name: 'Enviar mensagem' }).click();
+      await expect(phone.getByTestId('message-user')).toContainText('celular.txt');
+      const allow = phone.getByRole('button', { name: /^Permitir/ }).first();
+      await expect(allow).toBeVisible({ timeout: 120_000 });
+      await expect(phone.getByRole('button', { name: /Sempre/ })).toHaveCount(0);
+      await shot(phone, 'permission');
+
+      // O iPhone derruba a conexão ao apagar a tela: ao reabrir, o pedido continua lá.
+      await phone.reload();
+      await phone.getByTestId('mobile-conversation').first().click();
+      await allow.click();
+      await expect(phone.getByTestId('message-assistant').last()).toContainText('PRONTO', { timeout: 120_000 });
+      await expect(phone.getByTestId('message-live')).toHaveCount(0);
+      await shot(phone, 'answer');
+      expect(fs.existsSync(path.join(ws.rootPath, 'celular.txt'))).toBe(true);
+      await expect(page.getByRole('list', { name: 'Lista de conversas' }).getByRole('listitem')).toHaveCount(1);
+    } finally {
+      await browser?.close();
+      await app.close();
+      removeUserData(userData);
+    }
+  });
+});

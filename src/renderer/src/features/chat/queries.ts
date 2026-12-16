@@ -150,6 +150,8 @@ export function useChatEvents(): void {
         queryClient.setQueryData<ChatMessage[]>(chatKeys.messages(event.conversationId), (old) =>
           appendMessage(old, event.userMessage),
         );
+        // Pode ser uma conversa nova, começada no celular (ou no computador, para quem está no celular).
+        void queryClient.invalidateQueries({ queryKey: ['conversations'] });
       }
       if (event.type === 'turn-end') {
         // Uma resposta gasta cota: o medidor do plano lê de novo.

@@ -15,6 +15,7 @@ import { WelcomeSection } from '@renderer/features/welcome/WelcomeSection';
 import { AppearanceColors } from './AppearanceColors';
 import { AttachmentsSection } from './AttachmentsSection';
 import { GlobalInstructions } from './GlobalInstructions';
+import { MobileSection } from './MobileSection';
 import { cn } from '@renderer/lib/cn';
 import {
   useAppInfo,
@@ -51,6 +52,7 @@ export function SettingsView() {
           <ExtensionsSection />
           <Appearance />
           <WelcomeSection />
+          <MobileSection />
           <DataFolders />
           <BackupSection />
           <AppUpdateSection />
@@ -228,7 +230,8 @@ const GALAXY_QUALITIES: Array<{ id: GalaxyQuality; label: string; description: s
   {
     id: 'ultra',
     label: 'Ultra',
-    description: 'Tudo no máximo: mais estrelas e poeira, brilho mais forte e resolução maior. Para placa de vídeo dedicada.',
+    description:
+      'Tudo no máximo: mais estrelas e poeira, brilho mais forte e resolução maior. Para placa de vídeo dedicada.',
   },
 ];
 

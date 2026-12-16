@@ -1,0 +1,17 @@
+import { StrictMode } from 'react';
+import { createRoot } from 'react-dom/client';
+import { installBridge } from './bridge';
+import { MobileApp } from './MobileApp';
+import { followKeyboard } from './viewport';
+import 'virtual:nexus-theme.css';
+import '../styles.css';
+import './mobile.css';
+
+installBridge();
+followKeyboard();
+
+createRoot(document.getElementById('root')!).render(
+  <StrictMode>
+    <MobileApp />
+  </StrictMode>,
+);

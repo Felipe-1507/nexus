@@ -38,6 +38,10 @@ export function PrivacyText() {
         Configurações → Atualizações.
       </li>
       <li>
+        Se você ligar o acesso pelo celular (Configurações → Celular), suas conversas ficam disponíveis, com senha, para
+        os aparelhos do seu Tailscale. Vem desligado.
+      </li>
+      <li>
         A tela de boas-vindas pode pedir ao Claude um resumo do dia, com os títulos de commits, notas e conversas do
         período. Dá para desligar em Configurações → Boas-vindas.
       </li>

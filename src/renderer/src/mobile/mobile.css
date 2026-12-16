@@ -1,0 +1,48 @@
+/* Página do celular: ajustes para toque, teclado e as bordas do iPhone. Cores só pela paleta, como no resto. */
+
+/* As barras do iPhone pegam a cor da página: igual à do cabeçalho, não aparece emenda. */
+html,
+body {
+  background: var(--titlebar);
+}
+
+body {
+  -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior: none;
+}
+
+/* A altura acompanha o teclado (viewport.ts): o campo de mensagem fica sempre logo acima dele. */
+#root {
+  position: fixed;
+  inset: 0 0 auto;
+  height: var(--app-height, 100dvh);
+}
+
+/* Abaixo de 16 px, o Safari dá zoom sozinho ao tocar no campo. */
+input,
+textarea,
+select {
+  font-size: 16px !important;
+}
+
+.md {
+  font-size: 15px;
+}
+
+/* Sem mouse não há "passar por cima": copiar e editar ficam sempre à vista. */
+[data-testid='message-actions'] {
+  opacity: 1;
+}
+
+.safe-top {
+  /* O iPhone embaça o que encosta na barra de cima: 12 px de folga abaixo dela (nenhuma quando a barra fica fora da página). */
+  padding-top: calc(env(safe-area-inset-top) + min(env(safe-area-inset-top), 12px));
+}
+.safe-bottom {
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+}
+/* Com o teclado aberto, a barra do sistema some e a folga de baixo não faz sentido. */
+[data-keyboard='open'] .safe-bottom {
+  padding-bottom: 0.5rem;
+}

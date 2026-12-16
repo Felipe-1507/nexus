@@ -50,6 +50,12 @@ export default defineConfig(({ command }) => {
       resolve: { alias: { ...shared, '@renderer': resolve('src/renderer/src') } },
       define,
       plugins: [react(), tailwindcss(), brandTitle, themeCss],
+      // Duas páginas: a da janela e a do celular (servida pelo MobileServer).
+      build: {
+        rollupOptions: {
+          input: { index: resolve('src/renderer/index.html'), mobile: resolve('src/renderer/mobile.html') },
+        },
+      },
     },
   };
 });

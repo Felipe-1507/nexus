@@ -209,7 +209,7 @@ const ACTIVITY_LABEL: Record<ProjectActivity, string> = {
 };
 
 /** Sinal do projeto na barra lateral: três pontos piscando (trabalhando), âmbar pulsando (aprovação) ou ponto verde (pronto). */
-function ActivityMark({ activity }: { activity: ProjectActivity }) {
+export function ActivityMark({ activity }: { activity: ProjectActivity }) {
   const label = ACTIVITY_LABEL[activity];
   return (
     <span

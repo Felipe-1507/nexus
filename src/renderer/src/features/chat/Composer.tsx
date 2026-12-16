@@ -24,6 +24,8 @@ interface ComposerProps {
   /** Identifica a conversa: o texto ainda não enviado fica guardado por chave (sobrevive a trocar de conversa e a recarregar). */
   draftKey?: string;
   onStop: () => void;
+  /** No celular, Enter quebra a linha e só o botão envia. */
+  enterSends?: boolean;
   /** Controles na linha de baixo, à esquerda do botão de enviar (ex.: seletor de modelo). */
   footer?: ReactNode;
 }
@@ -41,6 +43,7 @@ export function Composer({
   prefill,
   onPrefillUsed,
   draftKey,
+  enterSends = true,
 }: ComposerProps) {
   const initial = useState(() => readDraft(draftKey))[0];
   const [text, setText] = useState(initial.text);
@@ -241,7 +244,7 @@ export function Composer({
           void addFiles([...e.clipboardData.files]);
         }}
         onKeyDown={(e) => {
-          if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+          if (enterSends && e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
             e.preventDefault();
             void send();
           }

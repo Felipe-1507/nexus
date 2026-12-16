@@ -7,6 +7,7 @@ import {
   Menu,
   nativeImage,
   Notification,
+  powerSaveBlocker,
   session,
   shell,
 } from 'electron';
@@ -28,6 +29,7 @@ import { reapOrphans, systemReaperDeps } from './agent/orphan-reaper';
 import { BRAND, PALETTE } from '@shared/brand';
 import { paletteCss, withAppearance } from '@shared/palette';
 import { CHAT_EVENT_CHANNEL } from '@shared/chat';
+import { MOBILE_PORT } from '@shared/mobile';
 import { CODE_EVENT_CHANNEL } from '@shared/code';
 import { KNOWLEDGE_EVENT_CHANNEL } from '@shared/knowledge';
 import { NexusError } from '@shared/ipc-result';
@@ -60,7 +62,13 @@ import { askClaudeOnce, type CreateOneShot } from './agent/ask-once';
 import { PermissionsService } from './core/permissions/permissions-service';
 import { WorkspaceService } from './core/workspaces/workspace-service';
 import { createEventBatcher } from './ipc/event-batcher';
-import { createDispatcher } from './ipc/dispatcher';
+import { createDispatcher, type IpcHandlers } from './ipc/dispatcher';
+import { LiveTurns } from './core/mobile/live-turns';
+import { MobileAuth } from './core/mobile/mobile-auth';
+import { MobileServer } from './core/mobile/mobile-server';
+import { MobileService } from './core/mobile/mobile-service';
+import { tailscaleAddresses } from './core/mobile/tailscale-address';
+import { buildCsp } from './window/csp';
 import { getAppInfo, openKnownPath } from './ipc/handlers/app';
 import { chatHandlers } from './ipc/handlers/chat';
 import { codeHandlers } from './ipc/handlers/code';
@@ -88,7 +96,7 @@ import { startMarker, takePreviousMarker } from './platform/run-marker';
 import { createWatcher } from './fs/watcher';
 import { createBackgroundMode, type BackgroundMode } from './window/background';
 import { createMainWindow } from './window/main-window';
-import { appIconPath } from './window/app-icon';
+import { appIconPath, touchIcon } from './window/app-icon';
 import { introPage, openSplash, type Splash } from './window/splash';
 import { createOriginGuard } from './window/origin';
 import { watchWindowHealth } from './window/recovery';
@@ -135,6 +143,8 @@ let broker: PermissionBroker | undefined;
 let knowledge: KnowledgeService | undefined;
 let codeWatcher: CodeWatcher | undefined;
 let mainWindow: BrowserWindow | undefined;
+let mobile: MobileService | undefined;
+let mobileServer: MobileServer | undefined;
 let background: BackgroundMode | undefined;
 let runMarker: { stop: () => void } | undefined;
 
@@ -251,7 +261,11 @@ function bootstrap(): void {
   void reapOrphans(systemReaperDeps).then((pids) => {
     if (pids.length > 0) log.info('Processos do Claude Code órfãos encerrados', { pids });
   });
+  // Página do celular: recebe os mesmos eventos da janela.
+  const liveTurns = new LiveTurns();
   const batcher = createEventBatcher((event) => {
+    liveTurns.apply(event);
+    mobileServer?.send(event);
     for (const win of BrowserWindow.getAllWindows()) win.webContents.send(CHAT_EVENT_CHANNEL, event);
     notifyTurnEnd(event);
   });
@@ -297,6 +311,7 @@ function bootstrap(): void {
     open: (file) => shell.openPath(file),
     reveal: (file) => shell.showItemInFolder(file),
     emit: (event) => {
+      mobileServer?.sendKnowledge(event);
       for (const win of BrowserWindow.getAllWindows()) win.webContents.send(KNOWLEDGE_EVENT_CHANNEL, event);
     },
   });
@@ -414,210 +429,254 @@ function bootstrap(): void {
     }
   }, 30_000).unref();
 
-  registerIpc(
-    createDispatcher(
-      {
-        'app:getInfo': () =>
-          getAppInfo({
-            appVersion: app.getVersion(),
-            paths,
-            schemaVersion: db.migration.current,
-            sqliteVersion: db.sqliteVersion,
-          }),
-        'app:openPath': (key) => openKnownPath(key, paths, shellOpen),
-        'preferences:get': () => ({ theme: prefs.get().theme }),
-        'preferences:setTheme': (theme) => ({ theme: prefs.update({ theme }).theme }),
-        'galaxy:getQuality': () => ({ quality: prefs.get().galaxyQuality }),
-        'galaxy:setQuality': (quality) => ({ quality: prefs.update({ galaxyQuality: quality }).galaxyQuality }),
-        'galaxy:getLook': () => ({ look: prefs.get().galaxyLook }),
-        'galaxy:setLook': (look) => ({ look: prefs.update({ galaxyLook: look }).galaxyLook }),
-        'appearance:get': () => ({ darkVariant: prefs.get().darkVariant, accent: prefs.get().accent }),
-        'appearance:set': (patch) => {
-          const next = prefs.update(patch);
-          return { darkVariant: next.darkVariant, accent: next.accent };
+  const handlers: IpcHandlers = {
+    'app:getInfo': () =>
+      getAppInfo({
+        appVersion: app.getVersion(),
+        paths,
+        schemaVersion: db.migration.current,
+        sqliteVersion: db.sqliteVersion,
+      }),
+    'app:openPath': (key) => openKnownPath(key, paths, shellOpen),
+    'preferences:get': () => ({ theme: prefs.get().theme }),
+    'preferences:setTheme': (theme) => ({ theme: prefs.update({ theme }).theme }),
+    'galaxy:getQuality': () => ({ quality: prefs.get().galaxyQuality }),
+    'galaxy:setQuality': (quality) => ({ quality: prefs.update({ galaxyQuality: quality }).galaxyQuality }),
+    'galaxy:getLook': () => ({ look: prefs.get().galaxyLook }),
+    'galaxy:setLook': (look) => ({ look: prefs.update({ galaxyLook: look }).galaxyLook }),
+    'appearance:get': () => ({ darkVariant: prefs.get().darkVariant, accent: prefs.get().accent }),
+    'appearance:set': (patch) => {
+      const next = prefs.update(patch);
+      return { darkVariant: next.darkVariant, accent: next.accent };
+    },
+    'privacy:get': () => privacyView(prefs.get()),
+    'privacy:accept': () => {
+      const acceptedAt = prefs.get().privacyAcceptedAt ?? new Date().toISOString();
+      return privacyView(prefs.update({ privacyAcceptedAt: acceptedAt }));
+    },
+    'privacy:set': ({ claudeUpdateCheck }) => privacyView(prefs.update({ claudeUpdateCheck })),
+    'app:reportError': ({ source, message, stack }) => {
+      log.error(`Erro na interface (${source}): ${message}`, stack ?? '');
+      return null;
+    },
+    ...workspaceHandlers(workspaces, shellOpen),
+    'claude:status': ({ refresh }) => claude.get(refresh),
+    'claude:install': () => openSetupConsole('o instalador do Claude Code', installCommand()),
+    'claude:updateCheck': async ({ refresh }) => {
+      const status = await claude.get();
+      const current = status.cli.state === 'found' ? status.cli.version : null;
+      // Desligado em Configurações → Privacidade: nada é pedido à internet.
+      if (!prefs.get().claudeUpdateCheck) return { current, latest: null, available: false };
+      return claudeUpdates.check(current, refresh);
+    },
+    'claude:update': async () => {
+      const status = await claude.get();
+      if (status.cli.state !== 'found') {
+        throw new NexusError('VALIDATION', 'Instale o Claude Code antes de atualizar.');
+      }
+      return openSetupConsole('a atualização do Claude Code', updateCommand(status.cli.path));
+    },
+    'models:news': async () => {
+      const status = await claude.get();
+      if (status.cli.state !== 'found' || !status.ready) return [];
+      const catalog = await models.get(status.cli.path, false);
+      const seen = prefs.get().seenModels;
+      // Primeiro uso: tudo o que existe agora conta como já visto, para o aviso não nascer cheio.
+      if (seen === null) {
+        prefs.update({ seenModels: modelValues(catalog) });
+        return [];
+      }
+      return newModels(catalog, seen);
+    },
+    'models:markSeen': async () => {
+      const status = await claude.get();
+      if (status.cli.state === 'found' && status.ready) {
+        prefs.update({ seenModels: modelValues(await models.get(status.cli.path, false)) });
+      }
+      return null;
+    },
+    'claude:login': async () => {
+      const status = await claude.get();
+      if (status.cli.state !== 'found') {
+        throw new NexusError('VALIDATION', 'Instale o Claude Code antes de entrar com a conta.');
+      }
+      return openSetupConsole('o login do Claude Code', loginCommand(status.cli.path));
+    },
+    ...appUpdateHandlers(
+      new AppUpdateService({
+        source: () => prefs.get().updateSource,
+        currentVersion: app.getVersion(),
+        downloadDir: path.join(paths.userData, 'updates'),
+        fetch: (url, init) => fetch(url, init),
+        launch: (file, args) => {
+          // Solto do Nexus: continua rodando depois que o app fechar.
+          spawn(file, args, { detached: true, stdio: 'ignore' }).unref();
+          log.info('Instalador de atualização iniciado', { arquivo: path.basename(file) });
         },
-        'privacy:get': () => privacyView(prefs.get()),
-        'privacy:accept': () => {
-          const acceptedAt = prefs.get().privacyAcceptedAt ?? new Date().toISOString();
-          return privacyView(prefs.update({ privacyAcceptedAt: acceptedAt }));
-        },
-        'privacy:set': ({ claudeUpdateCheck }) => privacyView(prefs.update({ claudeUpdateCheck })),
-        'app:reportError': ({ source, message, stack }) => {
-          log.error(`Erro na interface (${source}): ${message}`, stack ?? '');
-          return null;
-        },
-        ...workspaceHandlers(workspaces, shellOpen),
-        'claude:status': ({ refresh }) => claude.get(refresh),
-        'claude:install': () => openSetupConsole('o instalador do Claude Code', installCommand()),
-        'claude:updateCheck': async ({ refresh }) => {
-          const status = await claude.get();
-          const current = status.cli.state === 'found' ? status.cli.version : null;
-          // Desligado em Configurações → Privacidade: nada é pedido à internet.
-          if (!prefs.get().claudeUpdateCheck) return { current, latest: null, available: false };
-          return claudeUpdates.check(current, refresh);
-        },
-        'claude:update': async () => {
-          const status = await claude.get();
-          if (status.cli.state !== 'found') {
-            throw new NexusError('VALIDATION', 'Instale o Claude Code antes de atualizar.');
-          }
-          return openSetupConsole('a atualização do Claude Code', updateCommand(status.cli.path));
-        },
-        'models:news': async () => {
-          const status = await claude.get();
-          if (status.cli.state !== 'found' || !status.ready) return [];
-          const catalog = await models.get(status.cli.path, false);
-          const seen = prefs.get().seenModels;
-          // Primeiro uso: tudo o que existe agora conta como já visto, para o aviso não nascer cheio.
-          if (seen === null) {
-            prefs.update({ seenModels: modelValues(catalog) });
-            return [];
-          }
-          return newModels(catalog, seen);
-        },
-        'models:markSeen': async () => {
-          const status = await claude.get();
-          if (status.cli.state === 'found' && status.ready) {
-            prefs.update({ seenModels: modelValues(await models.get(status.cli.path, false)) });
-          }
-          return null;
-        },
-        'claude:login': async () => {
-          const status = await claude.get();
-          if (status.cli.state !== 'found') {
-            throw new NexusError('VALIDATION', 'Instale o Claude Code antes de entrar com a conta.');
-          }
-          return openSetupConsole('o login do Claude Code', loginCommand(status.cli.path));
-        },
-        ...appUpdateHandlers(
-          new AppUpdateService({
-            source: () => prefs.get().updateSource,
-            currentVersion: app.getVersion(),
-            downloadDir: path.join(paths.userData, 'updates'),
-            fetch: (url, init) => fetch(url, init),
-            launch: (file, args) => {
-              // Solto do Nexus: continua rodando depois que o app fechar.
-              spawn(file, args, { detached: true, stdio: 'ignore' }).unref();
-              log.info('Instalador de atualização iniciado', { arquivo: path.basename(file) });
-            },
-            quit: () => app.quit(),
-          }),
-          (source) => prefs.update({ updateSource: source }).updateSource,
-          () => prefs.get().updateSource,
-        ),
-        ...contentSearchHandlers({
-          notes: (workspaceId) => notes.notesText(workspaceId),
-          projects: async (workspaceId, projectId) =>
-            (await projects.list(workspaceId))
-              .filter((p) => p.status === 'ok' && (!projectId || p.id === projectId))
-              .map(({ id, name, path: dir }) => ({ id, name, path: dir })),
-        }),
-        ...extensionsHandlers({
-          home: os.homedir(),
-          projects: async (workspaceId) =>
-            (await projects.list(workspaceId)).map(({ id, name, path: dir }) => ({ id, name, path: dir })),
-          probe: async (workspaceId, projectId) => {
-            const status = await claude.get();
-            if (status.cli.state !== 'found' || !status.ready) {
-              throw new NexusError('VALIDATION', 'O Claude Code não está disponível para verificar os servidores.');
-            }
-            let cwd = paths.userData;
-            let scope = 'Configurações do usuário';
-            let settingSources: Array<'user' | 'project' | 'local'> = ['user'];
-            if (projectId) {
-              // Só carrega o que o projeto traz se o usuário já confiou nessas configurações (ADR 0003).
-              const session = await projects.sessionSettings(projectId);
-              if (session.project.workspaceId !== workspaceId)
-                throw new NexusError('NOT_FOUND', 'Projeto não encontrado.');
-              cwd = session.project.path;
-              scope = `Projeto ${session.project.name}`;
-              settingSources = session.settingSources;
-            }
-            return probeExtensions({
-              createQuery: ((args: unknown) =>
-                query(args as Parameters<typeof query>[0])) as unknown as CreateProbeQuery,
-              env: process.env,
-              cliPath: status.cli.path,
-              cwd,
-              settingSources,
-              scope,
-            });
-          },
-        }),
-        ...backupHandlers(
-          new BackupService({
-            db: db.db,
-            userData: paths.userData,
-            dataRoot: paths.dataRoot,
-            appName: BRAND.productName,
-            appVersion: app.getVersion(),
-          }),
-          async (suggestedName) => {
-            // Testes E2E não abrem diálogos: o destino vem da variável. Nunca vale para o app instalado.
-            if (!app.isPackaged && process.env.NEXUS_BACKUP_TARGET) return process.env.NEXUS_BACKUP_TARGET;
-            const win = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0];
-            const options = {
-              title: 'Salvar backup',
-              defaultPath: path.join(app.getPath('documents'), suggestedName),
-              filters: [{ name: 'Backup (.zip)', extensions: ['zip'] }],
-            };
-            const r = win ? await dialog.showSaveDialog(win, options) : await dialog.showSaveDialog(options);
-            return r.canceled || !r.filePath ? null : r.filePath;
-          },
-        ),
-        // Nunca vale para o app instalado.
-        ...welcomeHandlers(welcome, !app.isPackaged && process.env.NEXUS_NO_WELCOME === '1'),
-        ...chatHandlers(chat, attachments, attachmentMaintenance),
-        ...contextHandlers(chat),
-        ...permissionHandlers({ chat, permissions, workspaces, reveal: (p) => shell.showItemInFolder(p) }),
-        'clipboard:write': ({ text }) => {
-          clipboard.writeText(text);
-          return null;
-        },
-        'usage:get': async ({ refresh }) => {
-          const status = await claude.get();
-          if (status.cli.state !== 'found' || !status.ready) {
-            throw new NexusError('VALIDATION', 'O Claude Code não está disponível para ler o uso.');
-          }
-          return usage.get(status.cli.path, refresh);
-        },
-        'models:list': async ({ refresh }) => {
-          const status = await claude.get();
-          if (status.cli.state !== 'found' || !status.ready) {
-            throw new NexusError('VALIDATION', 'O Claude Code não está disponível para listar os modelos.');
-          }
-          return models.get(status.cli.path, refresh);
-        },
-        'workspaces:setDefaultModel': ({ id, model, effort }) => workspaces.setDefaultModel(id, { model, effort }),
-        ...knowledgeHandlers(notes, new PlanetStyleStore((id) => notes.dir(id))),
-        ...codeHandlers({
-          code,
-          files: new FileOpener({
-            workspaces,
-            code,
-            reveal: (file) => shell.showItemInFolder(file),
-            openFolder: (dir) => shell.openPath(dir),
-          }),
-          chat,
-          watcher: codeChanges,
-          // Só endereços vscode:// montados pelo CodeService (caminho já conferido dentro do escopo).
-          openUrl: (url) => shell.openExternal(url),
-        }),
-        ...projectHandlers({
-          projects,
-          chat,
-          global,
-          pickFolder: async () => {
-            const win = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0];
-            const options = { title: 'Escolher pasta do projeto', properties: ['openDirectory' as const] };
-            const result = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options);
-            return result.canceled ? null : (result.filePaths[0] ?? null);
-          },
-        }),
-      },
-      { isTrustedSender: isTrusted, onError: (channel, err) => log.error(`IPC ${channel} falhou`, err) },
+        quit: () => app.quit(),
+      }),
+      (source) => prefs.update({ updateSource: source }).updateSource,
+      () => prefs.get().updateSource,
     ),
-  );
+    ...contentSearchHandlers({
+      notes: (workspaceId) => notes.notesText(workspaceId),
+      projects: async (workspaceId, projectId) =>
+        (await projects.list(workspaceId))
+          .filter((p) => p.status === 'ok' && (!projectId || p.id === projectId))
+          .map(({ id, name, path: dir }) => ({ id, name, path: dir })),
+    }),
+    ...extensionsHandlers({
+      home: os.homedir(),
+      projects: async (workspaceId) =>
+        (await projects.list(workspaceId)).map(({ id, name, path: dir }) => ({ id, name, path: dir })),
+      probe: async (workspaceId, projectId) => {
+        const status = await claude.get();
+        if (status.cli.state !== 'found' || !status.ready) {
+          throw new NexusError('VALIDATION', 'O Claude Code não está disponível para verificar os servidores.');
+        }
+        let cwd = paths.userData;
+        let scope = 'Configurações do usuário';
+        let settingSources: Array<'user' | 'project' | 'local'> = ['user'];
+        if (projectId) {
+          // Só carrega o que o projeto traz se o usuário já confiou nessas configurações (ADR 0003).
+          const session = await projects.sessionSettings(projectId);
+          if (session.project.workspaceId !== workspaceId) throw new NexusError('NOT_FOUND', 'Projeto não encontrado.');
+          cwd = session.project.path;
+          scope = `Projeto ${session.project.name}`;
+          settingSources = session.settingSources;
+        }
+        return probeExtensions({
+          createQuery: ((args: unknown) => query(args as Parameters<typeof query>[0])) as unknown as CreateProbeQuery,
+          env: process.env,
+          cliPath: status.cli.path,
+          cwd,
+          settingSources,
+          scope,
+        });
+      },
+    }),
+    ...backupHandlers(
+      new BackupService({
+        db: db.db,
+        userData: paths.userData,
+        dataRoot: paths.dataRoot,
+        appName: BRAND.productName,
+        appVersion: app.getVersion(),
+      }),
+      async (suggestedName) => {
+        // Testes E2E não abrem diálogos: o destino vem da variável. Nunca vale para o app instalado.
+        if (!app.isPackaged && process.env.NEXUS_BACKUP_TARGET) return process.env.NEXUS_BACKUP_TARGET;
+        const win = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0];
+        const options = {
+          title: 'Salvar backup',
+          defaultPath: path.join(app.getPath('documents'), suggestedName),
+          filters: [{ name: 'Backup (.zip)', extensions: ['zip'] }],
+        };
+        const r = win ? await dialog.showSaveDialog(win, options) : await dialog.showSaveDialog(options);
+        return r.canceled || !r.filePath ? null : r.filePath;
+      },
+    ),
+    // Nunca vale para o app instalado.
+    ...welcomeHandlers(welcome, !app.isPackaged && process.env.NEXUS_NO_WELCOME === '1'),
+    ...chatHandlers(chat, attachments, attachmentMaintenance),
+    'chat:send': async (input) => {
+      const started = await chat.send(input);
+      // O computador e o celular mostram a mesma conversa: quem não enviou também vê a mensagem na hora.
+      batcher.push({
+        type: 'turn-start',
+        conversationId: started.conversation.id,
+        userMessage: started.userMessage,
+        assistantMessageId: started.assistantMessageId,
+      });
+      return started;
+    },
+    'mobile:status': () => mobileService.status(),
+    'mobile:setEnabled': ({ enabled }) => mobileService.setEnabled(enabled),
+    'mobile:setPassword': ({ password }) => mobileService.setPassword(password),
+    'mobile:disconnectAll': () => mobileService.disconnectAll(),
+    ...contextHandlers(chat),
+    ...permissionHandlers({ chat, permissions, workspaces, reveal: (p) => shell.showItemInFolder(p) }),
+    'clipboard:write': ({ text }) => {
+      clipboard.writeText(text);
+      return null;
+    },
+    'usage:get': async ({ refresh }) => {
+      const status = await claude.get();
+      if (status.cli.state !== 'found' || !status.ready) {
+        throw new NexusError('VALIDATION', 'O Claude Code não está disponível para ler o uso.');
+      }
+      return usage.get(status.cli.path, refresh);
+    },
+    'models:list': async ({ refresh }) => {
+      const status = await claude.get();
+      if (status.cli.state !== 'found' || !status.ready) {
+        throw new NexusError('VALIDATION', 'O Claude Code não está disponível para listar os modelos.');
+      }
+      return models.get(status.cli.path, refresh);
+    },
+    'workspaces:setDefaultModel': ({ id, model, effort }) => workspaces.setDefaultModel(id, { model, effort }),
+    ...knowledgeHandlers(notes, new PlanetStyleStore((id) => notes.dir(id))),
+    ...codeHandlers({
+      code,
+      files: new FileOpener({
+        workspaces,
+        code,
+        reveal: (file) => shell.showItemInFolder(file),
+        openFolder: (dir) => shell.openPath(dir),
+      }),
+      chat,
+      watcher: codeChanges,
+      // Só endereços vscode:// montados pelo CodeService (caminho já conferido dentro do escopo).
+      openUrl: (url) => shell.openExternal(url),
+    }),
+    ...projectHandlers({
+      projects,
+      chat,
+      global,
+      pickFolder: async () => {
+        const win = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0];
+        const options = { title: 'Escolher pasta do projeto', properties: ['openDirectory' as const] };
+        const result = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options);
+        return result.canceled ? null : (result.filePaths[0] ?? null);
+      },
+    }),
+  };
+  const onError = (channel: string, err: unknown) => log.error(`IPC ${channel} falhou`, err);
+  registerIpc(createDispatcher(handlers, { isTrustedSender: isTrusted, onError }));
+
+  // O celular passa pelo mesmo contrato validado; a lista de canais e o login são conferidos no MobileServer.
+  const mobileDispatch = createDispatcher(handlers, { isTrustedSender: () => true, onError });
+  const mobileAuth = new MobileAuth(path.join(paths.userData, 'mobile-access.json'));
+  // Os testes de ponta a ponta usam o próprio computador, sem Tailscale. Nunca vale para o app instalado.
+  const testHost = app.isPackaged ? undefined : process.env.NEXUS_MOBILE_HOST;
+  mobileServer = new MobileServer({
+    auth: mobileAuth,
+    port: testHost ? 0 : MOBILE_PORT,
+    addresses: () => (testHost ? [testHost] : tailscaleAddresses(os.networkInterfaces())),
+    staticDir: fileURLToPath(new URL('../renderer', import.meta.url)),
+    iconFile: appIconPath(),
+    touchIcon,
+    productName: BRAND.productName,
+    csp: `${buildCsp()}; manifest-src 'self'`,
+    headStyle: () => paletteCss(activePalette()),
+    dispatch: (channel, input) => mobileDispatch(channel, undefined, input),
+    snapshot: () => {
+      // Texto ainda no agrupador entra no estado, para não chegar de novo como evento.
+      batcher.flush();
+      return { type: 'snapshot', live: liveTurns.list(), pending: permissions.pending(), queues: chat.allQueued() };
+    },
+    onError: (message, err) => log.warn(message, err),
+  });
+  const mobileService = new MobileService({
+    auth: mobileAuth,
+    server: mobileServer,
+    keepAwake: () => {
+      const id = powerSaveBlocker.start('prevent-app-suspension');
+      return () => void powerSaveBlocker.stop(id);
+    },
+  });
+  mobile = mobileService;
+  void mobileService.resume();
 
   // Segundo plano: fechar a janela só a esconde; o ícone da barra de notificação reabre ou fecha de verdade.
   background = createBackgroundMode({
@@ -696,6 +755,7 @@ if (!app.requestSingleInstanceLock()) {
     log.info('Encerrando: limpando sessões, observadores e banco');
     broker?.cancelAll();
     sessions?.closeAll();
+    mobile?.close();
     knowledge?.close();
     codeWatcher?.close();
     background?.dispose();
