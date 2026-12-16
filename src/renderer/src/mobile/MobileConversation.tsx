@@ -20,7 +20,7 @@ import {
   useSendQueuedNow,
 } from '@renderer/features/chat/queries';
 import { useProjects } from '@renderer/features/projects/queries';
-import { useAllConversations } from './MobileHome';
+import { useAllConversations } from './MobileChats';
 
 const EMPTY: never[] = [];
 /** Só o fim da conversa, para abrir rápido no celular; o resto entra sob demanda. */

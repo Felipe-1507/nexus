@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/react-query';
-import { FileText, MessageSquare, Orbit } from 'lucide-react';
+import { FileText, House, MessageSquare, Orbit } from 'lucide-react';
 import { lazy, Suspense, useEffect, useState, type FormEvent } from 'react';
 import { BRAND } from '@shared/brand';
 import { ErrorBoundary } from '@renderer/components/ErrorBoundary';
@@ -10,6 +10,7 @@ import { useKnowledgeEvents } from '@renderer/features/knowledge/queries';
 import { workspaceColors } from '@renderer/features/workspaces/appearance';
 import { useWorkspaces } from '@renderer/features/workspaces/queries';
 import { checkSession, connectEvents, login, logout } from './bridge';
+import { MobileChats } from './MobileChats';
 import { MobileConversation } from './MobileConversation';
 import { MobileHome } from './MobileHome';
 import { MobileNote, MobileNotes } from './MobileNotes';
@@ -18,8 +19,9 @@ import { cn } from '@renderer/lib/cn';
 // O 3D é pesado: só vem para o celular quando a galáxia é aberta.
 const Galaxy = lazy(() => import('@renderer/features/galaxy/GalaxyView').then((m) => ({ default: m.Galaxy })));
 
-type Tab = 'chats' | 'notes' | 'galaxy';
+type Tab = 'home' | 'chats' | 'notes' | 'galaxy';
 const TABS = [
+  { id: 'home', label: 'Início', Icon: House },
   { id: 'chats', label: 'Conversas', Icon: MessageSquare },
   { id: 'notes', label: 'Notas', Icon: FileText },
   { id: 'galaxy', label: 'Galáxia', Icon: Orbit },
@@ -137,7 +139,7 @@ function Main({ onLoggedOut }: { onLoggedOut: () => void }) {
   const [workspaceId, setWorkspaceId] = useState<string | null>(null);
   /** `null` = lista de conversas. Numa conversa nova, o id só existe depois da primeira mensagem. */
   const [open, setOpen] = useState<{ projectId: string | null } | null>(null);
-  const [tab, setTab] = useState<Tab>('chats');
+  const [tab, setTab] = useState<Tab>('home');
   /** Notas abertas, da primeira à atual: seguir um link empilha, Voltar desempilha. */
   const [notes, setNotes] = useState<string[]>([]);
   useChatEvents();
@@ -167,6 +169,11 @@ function Main({ onLoggedOut }: { onLoggedOut: () => void }) {
     setOpen({ projectId });
   };
 
+  const enterWorkspace = (id: string) => {
+    setWorkspaceId(id);
+    setTab('chats');
+  };
+
   return (
     <div className="flex h-full flex-col bg-bg text-text" data-testid="mobile-app" data-online={online}>
       <div className="safe-top shrink-0 bg-titlebar">
@@ -194,13 +201,24 @@ function Main({ onLoggedOut }: { onLoggedOut: () => void }) {
       {workspace && !open && (
         // A nota cobre a aba sem desmontá-la: ao voltar, a lista e a câmera da galáxia estão onde estavam.
         <div className="relative flex min-h-0 flex-1 flex-col">
-          {tab === 'chats' && (
+          {tab === 'home' && (
             <MobileHome
+              workspaces={list}
+              onWorkspace={enterWorkspace}
+              onOpen={(id, conversation) => {
+                setWorkspaceId(id);
+                useChat.getState().select(id, conversation.id);
+                setOpen({ projectId: conversation.projectId });
+              }}
+              onLogout={() => void logout().then(onLoggedOut)}
+            />
+          )}
+          {tab === 'chats' && (
+            <MobileChats
               workspaces={list}
               workspace={workspace}
               onWorkspace={setWorkspaceId}
               onOpen={openConversation}
-              onLogout={() => void logout().then(onLoggedOut)}
             />
           )}
           {tab === 'notes' && <MobileNotes key={workspace.id} workspaceId={workspace.id} onOpen={openNote} />}

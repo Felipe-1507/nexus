@@ -64,6 +64,13 @@ test('liga nas Configurações, entra com a senha no celular e desconecta pelo c
       ws.id,
     );
     expect(project).toMatchObject({ ok: true });
+    for (const [name, color, icon] of [
+      ['Estudos', 'teal', 'book'],
+      ['Casa', 'amber', 'home'],
+      ['Experimentos', 'blue', 'flask'],
+      ['Um nome de Workspace bem comprido', 'rose', 'rocket'],
+    ])
+      await page.evaluate((input) => window.nexus.invoke('workspaces:create', input as never), { name, color, icon });
     const url = await turnOn(page);
     let phone: Page;
     ({ browser, phone } = await openPhone());
@@ -79,6 +86,20 @@ test('liga nas Configurações, entra com a senha no celular e desconecta pelo c
     await expect(phone.getByRole('alert')).toHaveText('Senha incorreta.');
     await shot(phone, 'login');
     await enter(phone, url);
+
+    // Início: saudação, planetas e cartões; tocar num Workspace entra nele.
+    const home = phone.getByTestId('mobile-home');
+    await expect(home.getByRole('heading', { level: 1 })).toHaveText(/^(Bom dia|Boa tarde|Boa noite)/);
+    await expect(home.getByTestId('mobile-workspace')).toHaveCount(5);
+    await phone.waitForTimeout(800);
+    await shot(phone, 'start');
+    expect(await phone.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(402);
+    // O planeta está sempre em movimento: toca onde ele está agora, como um dedo.
+    const planet = (await home.getByRole('button', { name: 'Ir para Estudos' }).boundingBox())!;
+    await phone.touchscreen.tap(planet.x + planet.width / 2, planet.y + 22);
+    await expect(phone.getByRole('button', { name: 'Estudos' })).toHaveAttribute('aria-current', 'true');
+    await phone.getByRole('navigation', { name: 'Áreas' }).getByRole('button', { name: 'Início' }).click();
+    await home.getByTestId('mobile-workspace').filter({ hasText: 'Pelo celular' }).click();
 
     await expect(phone.getByRole('list', { name: 'Workspaces' })).toContainText('Pelo celular');
     await expect(phone.getByTestId('mobile-folder')).toHaveCount(2);
@@ -151,6 +172,7 @@ test.describe('com o Claude Code real', () => {
       let phone: Page;
       ({ browser, phone } = await openPhone());
       await enter(phone, url);
+      await phone.getByTestId('mobile-workspace').click();
       await phone.getByRole('button', { name: /Nova conversa/ }).click();
       await phone
         .getByRole('textbox', { name: 'Mensagem' })
@@ -164,6 +186,9 @@ test.describe('com o Claude Code real', () => {
 
       // O iPhone derruba a conexão ao apagar a tela: ao reabrir, o pedido continua lá.
       await phone.reload();
+      await expect(phone.getByText('Esperando você')).toBeVisible();
+      await expect(phone.getByTestId('mobile-usage')).toBeVisible({ timeout: 30_000 });
+      await shot(phone, 'start-live');
       await phone.getByTestId('mobile-conversation').first().click();
       await allow.click();
       await expect(phone.getByTestId('message-assistant').last()).toContainText('PRONTO', { timeout: 120_000 });

@@ -46,3 +46,88 @@ select {
 [data-keyboard='open'] .safe-bottom {
   padding-bottom: 0.5rem;
 }
+
+/* Início: céu que nasce na cor da barra de cima, estrelas e os Workspaces como planetas (--planet = cor de cada um). */
+.home-sky {
+  background: linear-gradient(var(--titlebar), var(--bg) 18rem);
+}
+.home-stars {
+  background:
+    radial-gradient(circle at 43% 22%, color-mix(in srgb, var(--text) 50%, transparent) 1.2px, transparent 1.2px),
+    radial-gradient(circle at 11% 71%, color-mix(in srgb, var(--text) 35%, transparent) 0.9px, transparent 2px),
+    radial-gradient(circle at 9% 67%, color-mix(in srgb, var(--text) 35%, transparent) 0.6px, transparent 1.2px),
+    radial-gradient(circle at 57% 56%, color-mix(in srgb, var(--text) 35%, transparent) 0.6px, transparent 1.2px),
+    radial-gradient(circle at 72% 57%, color-mix(in srgb, var(--text) 35%, transparent) 1.2px, transparent 1.2px),
+    radial-gradient(circle at 30% 83%, color-mix(in srgb, var(--text) 75%, transparent) 1.2px, transparent 1.2px),
+    radial-gradient(circle at 75% 77%, color-mix(in srgb, var(--text) 50%, transparent) 0.6px, transparent 1.2px),
+    radial-gradient(circle at 7% 74%, color-mix(in srgb, var(--text) 35%, transparent) 0.9px, transparent 1.6px),
+    radial-gradient(circle at 20% 72%, color-mix(in srgb, var(--text) 35%, transparent) 1.2px, transparent 1.6px),
+    radial-gradient(circle at 73% 90%, color-mix(in srgb, var(--text) 35%, transparent) 0.6px, transparent 2px),
+    radial-gradient(circle at 75% 84%, color-mix(in srgb, var(--text) 35%, transparent) 0.9px, transparent 1.2px),
+    radial-gradient(circle at 72% 94%, color-mix(in srgb, var(--text) 35%, transparent) 1.2px, transparent 1.2px),
+    radial-gradient(circle at 81% 29%, color-mix(in srgb, var(--text) 50%, transparent) 1.2px, transparent 2px),
+    radial-gradient(circle at 56% 43%, color-mix(in srgb, var(--text) 50%, transparent) 1.2px, transparent 1.6px),
+    radial-gradient(circle at 48% 41%, color-mix(in srgb, var(--text) 35%, transparent) 0.6px, transparent 2px),
+    radial-gradient(circle at 33% 13%, color-mix(in srgb, var(--text) 75%, transparent) 0.9px, transparent 2px),
+    radial-gradient(circle at 65% 46%, color-mix(in srgb, var(--text) 75%, transparent) 0.9px, transparent 1.6px),
+    radial-gradient(circle at 79% 12%, color-mix(in srgb, var(--text) 35%, transparent) 1.2px, transparent 1.6px),
+    radial-gradient(circle at 23% 46%, color-mix(in srgb, var(--text) 35%, transparent) 0.9px, transparent 1.6px),
+    radial-gradient(circle at 7% 88%, color-mix(in srgb, var(--text) 35%, transparent) 1.2px, transparent 2px),
+    radial-gradient(circle at 42% 46%, color-mix(in srgb, var(--text) 75%, transparent) 0.9px, transparent 2px),
+    radial-gradient(circle at 65% 77%, color-mix(in srgb, var(--text) 50%, transparent) 0.6px, transparent 1.2px),
+    radial-gradient(circle at 36% 63%, color-mix(in srgb, var(--text) 75%, transparent) 1.2px, transparent 1.2px),
+    radial-gradient(circle at 9% 96%, color-mix(in srgb, var(--text) 75%, transparent) 0.9px, transparent 2px),
+    radial-gradient(circle at 75% 90%, color-mix(in srgb, var(--text) 50%, transparent) 0.9px, transparent 2px),
+    radial-gradient(circle at 51% 88%, color-mix(in srgb, var(--text) 50%, transparent) 0.6px, transparent 1.6px),
+    radial-gradient(circle at 47% 24%, color-mix(in srgb, var(--text) 75%, transparent) 0.6px, transparent 1.6px),
+    radial-gradient(circle at 9% 30%, color-mix(in srgb, var(--text) 50%, transparent) 0.6px, transparent 2px),
+    radial-gradient(circle at 33% 53%, color-mix(in srgb, var(--text) 50%, transparent) 0.9px, transparent 1.2px),
+    radial-gradient(circle at 23% 60%, color-mix(in srgb, var(--text) 50%, transparent) 1.2px, transparent 1.6px),
+    radial-gradient(circle at 19% 58%, color-mix(in srgb, var(--text) 75%, transparent) 0.9px, transparent 2px),
+    radial-gradient(circle at 55% 48%, color-mix(in srgb, var(--text) 75%, transparent) 0.9px, transparent 1.2px),
+    radial-gradient(circle at 21% 13%, color-mix(in srgb, var(--text) 35%, transparent) 0.6px, transparent 1.2px),
+    radial-gradient(circle at 86% 32%, color-mix(in srgb, var(--text) 35%, transparent) 0.9px, transparent 2px);
+}
+.home-glow {
+  background: radial-gradient(circle, color-mix(in srgb, var(--accent) 34%, transparent), transparent 68%);
+  animation: home-breathe 7s ease-in-out infinite;
+}
+@keyframes home-breathe {
+  50% {
+    opacity: 0.6;
+    transform: scale(1.12);
+  }
+}
+.planet {
+  color: white;
+  background: radial-gradient(
+    circle at 32% 26%,
+    color-mix(in srgb, var(--planet) 65%, white),
+    var(--planet) 45%,
+    color-mix(in srgb, var(--planet) 45%, black)
+  );
+  box-shadow: 0 0 18px color-mix(in srgb, var(--planet) 45%, transparent);
+}
+.planet-active {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+  animation: planet-pulse 1.8s ease-in-out infinite;
+}
+.planet-waiting {
+  outline-color: var(--danger);
+}
+@keyframes planet-pulse {
+  50% {
+    outline-color: transparent;
+  }
+}
+.planet-card {
+  background: radial-gradient(circle at 0 0, color-mix(in srgb, var(--planet) 20%, transparent), transparent 70%)
+    var(--surface);
+}
+@media (prefers-reduced-motion: reduce) {
+  .home-glow,
+  .planet-active {
+    animation: none;
+  }
+}

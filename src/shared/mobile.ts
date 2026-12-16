@@ -51,6 +51,8 @@ export const MOBILE_CHANNELS = [
   'knowledge:graph',
   'galaxy:styles',
   'galaxy:getLook',
+  'welcome:due',
+  'usage:get',
 ] as const satisfies readonly IpcChannel[];
 
 export function isMobileChannel(value: unknown): value is (typeof MOBILE_CHANNELS)[number] {
