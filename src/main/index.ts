@@ -68,6 +68,7 @@ import { MobileAuth } from './core/mobile/mobile-auth';
 import { MobileServer } from './core/mobile/mobile-server';
 import { MobileService } from './core/mobile/mobile-service';
 import { tailscaleAddresses } from './core/mobile/tailscale-address';
+import { WindowStarter } from './core/usage-window/window-starter';
 import { buildCsp } from './window/csp';
 import { getAppInfo, openKnownPath } from './ipc/handlers/app';
 import { chatHandlers } from './ipc/handlers/chat';
@@ -145,6 +146,7 @@ let codeWatcher: CodeWatcher | undefined;
 let mainWindow: BrowserWindow | undefined;
 let mobile: MobileService | undefined;
 let mobileServer: MobileServer | undefined;
+let windowStarter: WindowStarter | undefined;
 let background: BackgroundMode | undefined;
 let runMarker: { stop: () => void } | undefined;
 
@@ -303,6 +305,35 @@ function bootstrap(): void {
     env: process.env,
     cwd: paths.userData,
   });
+  const keepAwake = () => {
+    const id = powerSaveBlocker.start('prevent-app-suspension');
+    return () => void powerSaveBlocker.stop(id);
+  };
+  const readyCliPath = async () => {
+    const status = await claude.get();
+    if (status.cli.state !== 'found' || !status.ready) {
+      throw new NexusError('VALIDATION', 'O Claude Code não está disponível.');
+    }
+    return status.cli.path;
+  };
+  const starter = new WindowStarter({
+    file: path.join(paths.userData, 'usage-window.json'),
+    readUsage: async () => usage.get(await readyCliPath(), true),
+    ping: async () => {
+      await askClaudeOnce({
+        createQuery: ((args: unknown) => query(args as Parameters<typeof query>[0])) as unknown as CreateOneShot,
+        env: process.env,
+        cliPath: await readyCliPath(),
+        cwd: paths.userData,
+        system: 'Responda só com: ok',
+        prompt: 'oi',
+      });
+    },
+    keepAwake,
+    onInfo: (message, detail) => log.info(message, detail),
+  });
+  windowStarter = starter;
+  starter.resume();
   const projects = new ProjectService({ db: db.db, workspaces });
   const global = new GlobalInstructions(db.db);
   knowledge = new KnowledgeService({
@@ -594,6 +625,9 @@ function bootstrap(): void {
     'mobile:setEnabled': ({ enabled }) => mobileService.setEnabled(enabled),
     'mobile:setPassword': ({ password }) => mobileService.setPassword(password),
     'mobile:disconnectAll': () => mobileService.disconnectAll(),
+    'usageWindow:status': () => starter.status(),
+    'usageWindow:setSettings': (settings) => starter.setSettings(settings),
+    'usageWindow:start': () => starter.startNow(),
     ...contextHandlers(chat),
     ...permissionHandlers({ chat, permissions, workspaces, reveal: (p) => shell.showItemInFolder(p) }),
     'clipboard:write': ({ text }) => {
@@ -670,10 +704,7 @@ function bootstrap(): void {
   const mobileService = new MobileService({
     auth: mobileAuth,
     server: mobileServer,
-    keepAwake: () => {
-      const id = powerSaveBlocker.start('prevent-app-suspension');
-      return () => void powerSaveBlocker.stop(id);
-    },
+    keepAwake,
   });
   mobile = mobileService;
   void mobileService.resume();
@@ -756,6 +787,7 @@ if (!app.requestSingleInstanceLock()) {
     broker?.cancelAll();
     sessions?.closeAll();
     mobile?.close();
+    windowStarter?.close();
     knowledge?.close();
     codeWatcher?.close();
     background?.dispose();

@@ -16,6 +16,7 @@ import { AppearanceColors } from './AppearanceColors';
 import { AttachmentsSection } from './AttachmentsSection';
 import { GlobalInstructions } from './GlobalInstructions';
 import { MobileSection } from './MobileSection';
+import { UsageWindowSection } from './UsageWindowSection';
 import { cn } from '@renderer/lib/cn';
 import {
   useAppInfo,
@@ -52,6 +53,7 @@ export function SettingsView() {
           <ExtensionsSection />
           <Appearance />
           <WelcomeSection />
+          <UsageWindowSection />
           <MobileSection />
           <DataFolders />
           <BackupSection />

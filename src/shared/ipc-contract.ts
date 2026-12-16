@@ -42,6 +42,7 @@ import { DARK_VARIANT_IDS } from './palette';
 import { claudeSessionSummarySchema, createProjectSchema, folderInspectionSchema, projectSchema } from './project';
 import type { IpcChannel } from './ipc-channels';
 import { mobilePasswordSchema, mobileStatusSchema } from './mobile';
+import { usageWindowSettingsSchema, usageWindowStatusSchema } from './usage-window';
 import {
   auditEntrySchema,
   permissionDecisionSchema,
@@ -433,6 +434,9 @@ export const ipcContract = {
   /** Cria ou troca a senha (desconecta todos os aparelhos). */
   'mobile:setPassword': { input: z.object({ password: mobilePasswordSchema }), output: mobileStatusSchema },
   'mobile:disconnectAll': { input: z.undefined(), output: mobileStatusSchema },
+  'usageWindow:status': { input: z.undefined(), output: usageWindowStatusSchema },
+  'usageWindow:setSettings': { input: usageWindowSettingsSchema, output: usageWindowStatusSchema },
+  'usageWindow:start': { input: z.undefined(), output: usageWindowStatusSchema },
   'settings:setGlobalInstructions': {
     input: z.object({ text: z.string() }),
     output: z.object({ text: z.string() }),

@@ -123,6 +123,9 @@ export const IPC_CHANNELS = [
   'mobile:setEnabled',
   'mobile:setPassword',
   'mobile:disconnectAll',
+  'usageWindow:status',
+  'usageWindow:setSettings',
+  'usageWindow:start',
 ] as const;
 
 export type IpcChannel = (typeof IPC_CHANNELS)[number];
