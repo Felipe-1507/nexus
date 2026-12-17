@@ -95,7 +95,7 @@ test('liga nas Configurações, entra com a senha no celular e desconecta pelo c
     await shot(phone, 'start');
     // Rolando até o fim, o último cartão fica acima da barra flutuante.
     const bar = (await phone.getByRole('navigation', { name: 'Áreas' }).boundingBox())!;
-    expect(874 - (bar.y + bar.height)).toBeLessThan(16);
+    expect(874 - (bar.y + bar.height)).toBe(18);
     await home.evaluate((el) => el.scrollTo(0, el.scrollHeight / 4));
     await shot(phone, 'glass');
     await home.evaluate((el) => el.scrollTo(0, el.scrollHeight));

@@ -48,7 +48,7 @@ select {
   padding-top: calc(env(safe-area-inset-top) + min(env(safe-area-inset-top), 22px));
 }
 .safe-bottom {
-  padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+  padding-bottom: max(1.125rem, env(safe-area-inset-bottom));
 }
 /* Com o teclado aberto, a barra do sistema some e a folga de baixo não faz sentido. */
 [data-keyboard='open'] .safe-bottom {
@@ -142,7 +142,7 @@ select {
 
 /* Barra flutuante: o conteúdo passa por baixo dela. --tabbar = da borda da tela até logo acima da barra. */
 :root {
-  --tabbar-gap: max(0.25rem, calc(env(safe-area-inset-bottom) - 1.6rem));
+  --tabbar-gap: 1.125rem;
   --tabbar: calc(var(--tabbar-gap) + 3.75rem + 0.6rem);
 }
 .tabbar {
