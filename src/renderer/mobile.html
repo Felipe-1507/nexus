@@ -5,7 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-status-bar-style" content="black" />
+    <!-- Sem "translucent", o iOS 26 calcula a página mais curta que a tela e sobra uma faixa embaixo (WebKit 316008). Só vale ao adicionar de novo à Tela de Início. -->
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="icon" href="/icon.png" />
     <link rel="apple-touch-icon" href="/touch-icon.png" />

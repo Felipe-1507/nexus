@@ -44,8 +44,8 @@ select {
 }
 
 .safe-top {
-  /* O iPhone embaça o que encosta na barra de cima: 12 px de folga abaixo dela (nenhuma quando a barra fica fora da página). */
-  padding-top: calc(env(safe-area-inset-top) + min(env(safe-area-inset-top), 12px));
+  /* O iPhone embaça o que encosta na barra de cima: 22 px de folga abaixo dela (nenhuma quando a barra fica fora da página). */
+  padding-top: calc(env(safe-area-inset-top) + min(env(safe-area-inset-top), 22px));
 }
 .safe-bottom {
   padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
