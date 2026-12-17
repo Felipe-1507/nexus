@@ -16,3 +16,15 @@ export function followKeyboard(): void {
   viewport.addEventListener('scroll', update);
   update();
 }
+
+/** As faixas do relógio e do tracinho ficam fora da página: o iPhone as pinta com esta cor, a mesma do cabeçalho. */
+export function colorSystemBars(): void {
+  const meta = document.createElement('meta');
+  meta.name = 'theme-color';
+  document.head.append(meta);
+  const update = () => {
+    meta.content = getComputedStyle(document.documentElement).getPropertyValue('--titlebar').trim();
+  };
+  window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', update);
+  update();
+}

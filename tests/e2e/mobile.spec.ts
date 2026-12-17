@@ -114,6 +114,7 @@ test('liga nas Configurações, entra com a senha no celular e desconecta pelo c
     await expect(phone.getByTestId('mobile-folder')).toHaveCount(2);
     await phone.getByRole('button', { name: /^Intranet/ }).click();
     await shot(phone, 'home');
+    await expect(phone.locator('meta[name="theme-color"]')).toHaveAttribute('content', /^#[0-9a-f]{6}$/i);
     const icon = await phone.request.get(`${url}/touch-icon.png`);
     expect(icon.ok()).toBe(true);
     fs.writeFileSync('test-results/mobile-touch-icon.png', await icon.body());

@@ -248,7 +248,8 @@ export class MobileServer {
       const name = this.deps.productName;
       const icons = [{ src: '/touch-icon.png', type: 'image/png' }];
       res.setHeader('Content-Type', 'application/manifest+json');
-      res.end(JSON.stringify({ name, short_name: name, start_url: '/', display: 'standalone', icons }));
+      const app = { id: '/', name, short_name: name, start_url: '/', scope: '/', display: 'standalone', icons };
+      res.end(JSON.stringify(app));
       return;
     }
     if (pathname === '/icon.png') {

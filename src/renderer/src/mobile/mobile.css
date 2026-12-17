@@ -142,7 +142,7 @@ select {
 
 /* Barra flutuante: o conteúdo passa por baixo dela. --tabbar = da borda da tela até logo acima da barra. */
 :root {
-  --tabbar-gap: max(0.4rem, calc(env(safe-area-inset-bottom) - 1.6rem));
+  --tabbar-gap: max(0.25rem, calc(env(safe-area-inset-bottom) - 1.6rem));
   --tabbar: calc(var(--tabbar-gap) + 3.75rem + 0.6rem);
 }
 .tabbar {
