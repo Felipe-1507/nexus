@@ -112,6 +112,29 @@ describe('aviso de modelo novo', () => {
       ).map((m) => m.value),
     ).toEqual(['haiku']);
   });
+
+  it('saiu o Opus 5.6: a novidade é o 5.6, não o 5.5 que virou versão fixa', async () => {
+    const { newModels, modelValues } = await import('./model-catalog');
+    const after = toCatalog([
+      { value: 'opus', resolvedModel: 'claude-opus-5-6', displayName: 'Opus', description: '' },
+      { value: 'haiku', resolvedModel: 'claude-haiku-5-5', displayName: 'Haiku', description: '' },
+      { value: 'claude-opus-5-5', resolvedModel: 'claude-opus-5-5', displayName: 'Opus 5.5', description: '' },
+      { value: 'claude-haiku-4-5-20251001', displayName: 'Haiku 4.5', description: '' },
+    ] as ModelInfo[]);
+    const names = (seen: string[]) => newModels(after, seen).map((m) => m.displayName);
+    expect(names(modelValues(catalog))).toEqual(['Opus 5.6']);
+    // Lista gravada por uma versão antiga do Nexus, só com os nomes.
+    expect(names(['opus', 'haiku', 'claude-haiku-4-5-20251001'])).toEqual(['Opus 5.6']);
+    expect(names(modelValues(after))).toEqual([]);
+  });
+
+  it('versão fixa mais nova que o atalho é novidade', async () => {
+    const { newModels, modelValues } = await import('./model-catalog');
+    const preview = { value: 'claude-opus-6', displayName: 'Opus 6', description: '' } as ModelInfo;
+    expect(newModels(toCatalog([...MODELS, preview]), modelValues(catalog)).map((m) => m.value)).toEqual([
+      'claude-opus-6',
+    ]);
+  });
 });
 
 describe('withVersion', () => {

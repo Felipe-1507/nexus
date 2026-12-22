@@ -46,15 +46,17 @@ test.describe('com o Claude Code real', () => {
       await expect(run.page.getByTestId('new-model-notice')).toHaveCount(0);
       await run.app.close();
 
-      // Uma lista vista de antes (sem o Haiku 5.5 e o Opus 4.8): os dois aparecem como novos.
+      // Uma lista vista de antes: sem o Haiku, com o atalho opus apontando para um modelo antigo e sem as versões fixas
+      // do Opus. São novos o Haiku e o Opus de agora, nunca as versões antigas.
       const file = path.join(userData, 'preferences.json');
       const prefs = JSON.parse(fs.readFileSync(file, 'utf8')) as { seenModels: string[] };
-      prefs.seenModels = prefs.seenModels.filter((v) => v !== 'claude-opus-4-8' && v !== 'haiku');
+      prefs.seenModels = prefs.seenModels
+        .filter((v) => !v.startsWith('claude-opus-') && !v.startsWith('haiku'))
+        .map((v) => (v.startsWith('opus=') ? 'opus=claude-opus-4-1' : v));
       fs.writeFileSync(file, JSON.stringify(prefs));
       run = await launchApp(userData, options);
       const notice = run.page.getByTestId('new-model-notice');
-      await expect(notice).toContainText('Opus 4.8', { timeout: 30_000 });
-      await expect(notice).toContainText('Haiku 5.5');
+      await expect(notice).toContainText(/: Opus [\d.]+, Haiku [\d.]+\. Escolha/, { timeout: 30_000 });
       await run.page.screenshot({ path: path.join('test-results', 'aviso-modelo-novo.png') });
 
       await notice.getByRole('button', { name: /dispensar aviso de modelo novo/ }).click();
