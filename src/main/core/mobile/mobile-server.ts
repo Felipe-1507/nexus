@@ -4,9 +4,10 @@ import path from 'node:path';
 import { ATTACHMENT_MAX_BYTES, type ChatEvent } from '@shared/chat';
 import type { KnowledgeEvent } from '@shared/knowledge';
 import type { IpcResult } from '@shared/ipc-result';
-import { isMobileChannel, type MobileSnapshot } from '@shared/mobile';
+import { isMobileChannel, MOBILE_CHUNK_BYTES, type MobileSnapshot } from '@shared/mobile';
 import { resolveInside } from '../../fs/safe-path';
 import type { MobileAuth } from './mobile-auth';
+import { MobileUploads } from './mobile-uploads';
 
 const COOKIE = 'nexus_mobile';
 const COOKIE_MAX_AGE_S = 30 * 24 * 60 * 60;
@@ -56,6 +57,7 @@ export class MobileServer {
   private readonly servers = new Map<string, http.Server>();
   /** Conexões de eventos abertas e o login de cada uma. */
   private readonly streams = new Map<ServerResponse, string>();
+  private readonly uploads = new MobileUploads(ATTACHMENT_MAX_BYTES);
   private timers: Array<ReturnType<typeof setInterval>> = [];
   private problemText: string | null = null;
 
@@ -87,6 +89,7 @@ export class MobileServer {
     for (const t of this.timers) clearInterval(t);
     this.timers = [];
     this.closeStreams();
+    this.uploads.clear();
     for (const server of this.servers.values()) {
       server.close();
       server.closeAllConnections();
@@ -138,6 +141,8 @@ export class MobileServer {
     const server = http.createServer((req, res) => {
       this.handle(req, res).catch((err: unknown) => {
         if (res.headersSent) return res.destroy();
+        // O celular apagou a tela ou saiu da rede no meio do envio: ele tenta de novo sozinho.
+        if (req.destroyed && !req.complete) return;
         if (err instanceof BodyTooLarge) {
           // Sem ler o resto do que está sendo enviado.
           res.setHeader('Connection', 'close');
@@ -204,6 +209,7 @@ export class MobileServer {
       res.setHeader('Set-Cookie', cookie('', 0));
       return this.json(res, 200, { ok: true });
     }
+    if (token && pathname.startsWith('/api/upload/')) return this.upload(req, res, pathname, token);
     const channel = pathname.startsWith('/api/call/') ? pathname.slice('/api/call/'.length) : '';
     if (!isMobileChannel(channel)) return this.json(res, 404, { error: 'Não encontrado.' });
     const input = await readJson(req, channel === 'attachments:save' ? ATTACHMENT_BODY : SMALL_BODY);
@@ -217,6 +223,29 @@ export class MobileServer {
     return this.json(res, 200, await this.deps.dispatch(channel, input));
   }
 
+  /** Anexo em pedaços: `/api/upload/<id>?offset=N`, depois `/finish` (ou `/cancel`). */
+  private async upload(req: IncomingMessage, res: ServerResponse, pathname: string, token: string): Promise<void> {
+    const match = /^\/api\/upload\/([0-9a-f]{32})(?:\/(finish|cancel))?$/.exec(pathname);
+    if (!match) return this.json(res, 404, { error: 'Não encontrado.' });
+    const id = match[1]!;
+    if (match[2] === 'cancel') {
+      this.uploads.remove(id, token);
+      return this.json(res, 200, { ok: true });
+    }
+    if (match[2] === 'finish') {
+      const body = ((await readJson(req, SMALL_BODY)) ?? {}) as Record<string, unknown>;
+      const { workspaceId, name, mime } = body;
+      const result = this.uploads.finish(id, token, Number(body.size), (bytes) =>
+        this.deps.dispatch('attachments:save', { workspaceId, name, mime, data: bytes.toString('base64') }),
+      );
+      return this.json(res, 200, result ? await result : { received: this.uploads.received(id, token) });
+    }
+    const offset = Number(new URL(req.url!, 'http://local').searchParams.get('offset'));
+    const received = this.uploads.append(id, token, offset, await readBody(req, MOBILE_CHUNK_BYTES));
+    if (received === 'too-large') throw new BodyTooLarge();
+    return this.json(res, 200, { received });
+  }
+
   private events(req: IncomingMessage, res: ServerResponse): void {
     const token = tokenOf(req);
     if (!token || !this.deps.auth.check(token)) return this.json(res, 401, { error: 'Entre de novo.' });
@@ -228,6 +257,7 @@ export class MobileServer {
   }
 
   private heartbeat(): void {
+    this.uploads.prune();
     for (const [res, token] of this.streams) {
       if (this.deps.auth.check(token)) this.write(res, 'event: ping\ndata: 1\n\n');
       else res.end();
@@ -323,8 +353,7 @@ function tokenOf(req: IncomingMessage): string | undefined {
   return undefined;
 }
 
-/** Corpo em JSON (vazio ou inválido = `undefined`; o contrato recusa depois). */
-async function readJson(req: IncomingMessage, limit: number): Promise<unknown> {
+async function readBody(req: IncomingMessage, limit: number): Promise<Buffer> {
   if (Number(req.headers['content-length'] ?? 0) > limit) throw new BodyTooLarge();
   const chunks: Buffer[] = [];
   let size = 0;
@@ -333,8 +362,14 @@ async function readJson(req: IncomingMessage, limit: number): Promise<unknown> {
     if (size > limit) throw new BodyTooLarge();
     chunks.push(chunk);
   }
+  return Buffer.concat(chunks);
+}
+
+/** Corpo em JSON (vazio ou inválido = `undefined`; o contrato recusa depois). */
+async function readJson(req: IncomingMessage, limit: number): Promise<unknown> {
+  const body = await readBody(req, limit);
   try {
-    return JSON.parse(Buffer.concat(chunks).toString('utf8'));
+    return JSON.parse(body.toString('utf8'));
   } catch {
     return undefined;
   }

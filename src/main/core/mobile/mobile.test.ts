@@ -149,7 +149,8 @@ describe('MobileServer', () => {
         },
       );
       req.on('error', reject);
-      req.end(options.body === undefined ? undefined : JSON.stringify(options.body));
+      const { body } = options;
+      req.end(body === undefined || Buffer.isBuffer(body) ? body : JSON.stringify(body));
     });
   }
   async function enter(): Promise<string> {
@@ -206,6 +207,34 @@ describe('MobileServer', () => {
     const res = await request('POST', '/api/call/chat:send', { headers: { cookie }, body }).catch(() => null);
     expect(res === null || res.status === 413).toBe(true);
     expect(dispatch).not.toHaveBeenCalled();
+  });
+
+  it('anexo em pedaços: continua de onde parou, ignora repetido e guarda uma vez só', async () => {
+    const cookie = await enter();
+    const id = 'a'.repeat(32);
+    const post = async (route: string, body?: unknown, headers = { cookie }) => {
+      const res = await request('POST', `/api/upload/${id}${route}`, { headers, body });
+      return { status: res.status, body: JSON.parse(res.body) as unknown };
+    };
+    expect((await post('?offset=0', Buffer.from('abc'), { cookie: '' })).status).toBe(401);
+    expect((await post('?offset=0', Buffer.from('abc'))).body).toEqual({ received: 3 });
+    expect((await post('?offset=0', Buffer.from('abc'))).body).toEqual({ received: 3 });
+    expect((await post('?offset=9', Buffer.from('zzz'))).body).toEqual({ received: 3 });
+    const end = { workspaceId: 'w', name: 'a.txt', mime: 'text/plain', size: 5 };
+    expect((await post('/finish', end)).body).toEqual({ received: 3 });
+    // Outro login não enxerga nem mexe neste envio.
+    const other = { cookie: await enter() };
+    expect((await post('?offset=3', Buffer.from('XX'), other)).body).toEqual({ received: 0 });
+    expect((await post('?offset=3', Buffer.from('de'))).body).toEqual({ received: 5 });
+    expect((await post('/finish', end)).body).toEqual({ ok: true, data: 'feito' });
+    expect((await post('/finish', end)).body).toEqual({ ok: true, data: 'feito' });
+    expect(dispatch).toHaveBeenCalledTimes(1);
+    expect(dispatch).toHaveBeenCalledWith('attachments:save', {
+      workspaceId: 'w',
+      name: 'a.txt',
+      mime: 'text/plain',
+      data: Buffer.from('abcde').toString('base64'),
+    });
   });
 
   it('entrega só a página do celular e os arquivos dela', async () => {

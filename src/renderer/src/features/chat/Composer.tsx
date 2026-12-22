@@ -5,6 +5,7 @@ import { cn } from '@renderer/lib/cn';
 import { invoke } from '@renderer/lib/ipc';
 import { AttachmentChip } from './AttachmentChip';
 import { readDraft, writeDraft } from './draft';
+import { saveAttachment } from './save-attachment';
 
 /** Quanto tempo o aviso de anexo recusado fica na tela (o X fecha antes). */
 const ATTACH_ERROR_MS = 8000;
@@ -72,6 +73,10 @@ export function Composer({
     [],
   );
   const [uploading, setUploading] = useState(0);
+  const [progress, setProgress] = useState(0);
+  const upload = useRef<AbortController | null>(null);
+  // Saiu da conversa no meio do envio: o anexo não teria onde aparecer.
+  useEffect(() => () => upload.current?.abort(), [draftKey]);
   // Objeto (não texto): o mesmo aviso repetido conta como novo e reinicia o prazo para sumir.
   const [attachError, setAttachError] = useState<{ message: string } | null>(null);
   useEffect(() => {
@@ -125,8 +130,11 @@ export function Composer({
   async function addFiles(files: File[]) {
     if (!workspaceId || files.length === 0) return;
     setAttachError(null);
+    const controller = new AbortController();
+    upload.current = controller;
     let room = ATTACHMENT_MAX_PER_MESSAGE - attachments.length;
     for (const file of files) {
+      if (controller.signal.aborted) break;
       if (room <= 0) {
         setAttachError({ message: `No máximo ${ATTACHMENT_MAX_PER_MESSAGE} arquivos por mensagem.` });
         break;
@@ -137,18 +145,22 @@ export function Composer({
       }
       room--;
       setUploading((n) => n + 1);
+      setProgress(0);
       try {
-        const saved = await invoke('attachments:save', {
+        const saved = await saveAttachment({
           workspaceId,
+          file,
           name: file.name || (file.type === 'application/pdf' ? 'documento.pdf' : 'imagem.png'),
-          mime: file.type,
-          data: await toBase64(file),
+          signal: controller.signal,
+          onProgress: setProgress,
         });
         const thumb = saved.mime.startsWith('image/')
           ? (await invoke('attachments:thumb', { workspaceId, attachment: saved })).dataUrl
           : null;
+        if (controller.signal.aborted) break;
         setAttachments((list) => [...list, { ...saved, thumb }]);
       } catch (err) {
+        if (controller.signal.aborted) break;
         room++;
         setAttachError({ message: err instanceof Error ? err.message : String(err) });
       } finally {
@@ -192,7 +204,22 @@ export function Composer({
                 onRemove={() => setAttachments((list) => list.filter((x) => x.id !== a.id))}
               />
             ))}
-          {uploading > 0 && <span className="text-xs text-muted">Anexando…</span>}
+          {uploading > 0 && (
+            <span className="flex items-center gap-1 text-xs text-muted">
+              {progress >= 1
+                ? 'Preparando o arquivo…'
+                : `Anexando…${progress > 0 ? ` ${Math.floor(progress * 100)}%` : ''}`}
+              <button
+                type="button"
+                onClick={() => upload.current?.abort()}
+                aria-label="Cancelar envio"
+                title="Cancelar envio"
+                className="shrink-0 rounded p-1.5 hover:text-text focus-visible:outline-2 focus-visible:outline-accent"
+              >
+                <X size={13} />
+              </button>
+            </span>
+          )}
           {attachError && (
             <span className="flex min-w-0 items-center gap-1 text-xs text-danger">
               <span role="alert" className="min-w-0 break-words">
@@ -252,8 +279,8 @@ export function Composer({
               type="button"
               disabled={!canAttach}
               onClick={() => fileInput.current?.click()}
-              aria-label="Anexar imagem ou PDF"
-              title="Anexar imagem ou PDF (ou cole/arraste no campo)"
+              aria-label="Anexar arquivo"
+              title="Anexar arquivo (ou cole/arraste no campo)"
               className="grid size-8 shrink-0 place-items-center rounded-xl text-muted transition hover:bg-surface-2 hover:text-text disabled:opacity-40"
             >
               <Paperclip size={15} />
@@ -289,14 +316,4 @@ export function Composer({
       </div>
     </div>
   );
-}
-
-/** Conteúdo do arquivo em base64, sem o prefixo `data:`. */
-function toBase64(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onerror = () => reject(new Error('Não foi possível ler o arquivo.'));
-    reader.onload = () => resolve(String(reader.result).split(',')[1] ?? '');
-    reader.readAsDataURL(file);
-  });
 }

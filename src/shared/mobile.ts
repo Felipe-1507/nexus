@@ -6,6 +6,8 @@ import type { PermissionRequest } from './permissions';
 /** Porta da página para celular (só na rede do Tailscale). */
 export const MOBILE_PORT = 3377;
 export const MOBILE_PASSWORD_MIN = 10;
+/** Tamanho de cada pedaço de um anexo enviado pelo celular. */
+export const MOBILE_CHUNK_BYTES = 1024 * 1024;
 
 export const mobilePasswordSchema = z
   .string()

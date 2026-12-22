@@ -28,3 +28,7 @@
 - Com o computador desligado ou suspenso não há acesso. Enquanto ligado, o recurso impede a suspensão automática.
 - A página não funciona sem Tailscale, nem na rede local.
 - Canal novo no celular exige entrar em `MOBILE_CHANNELS` de propósito.
+
+## Anexos em pedaços (0.20.1)
+
+O iPhone derruba a conexão e pausa a página quando a tela apaga, então um envio único de um arquivo grande se perdia inteiro. O celular passou a mandar o arquivo em pedaços de 1 MB, em binário (sem o base64, um terço menor), por `/api/upload/<id>` (`mobile-uploads.ts` e `mobile/upload.ts`). Ao voltar, continua de onde parou. No fim, o servidor chama o mesmo `attachments:save` do computador. Cada envio pertence ao login que o começou, fica só na memória (no máximo 3) e some depois de 1 hora parado.

@@ -77,7 +77,8 @@ test('liga nas Configurações, entra com a senha no celular e desconecta pelo c
     const problems: string[] = [];
     phone.on('pageerror', (e) => problems.push(e.message));
     phone.on('console', (m) => {
-      if (m.type() === 'error' && !m.text().includes('401')) problems.push(m.text());
+      if (m.type() === 'error' && !m.text().includes('401') && !m.text().includes('ERR_CONNECTION_RESET'))
+        problems.push(m.text());
     });
 
     await phone.goto(url);
@@ -121,6 +122,30 @@ test('liga nas Configurações, entra com a senha no celular e desconecta pelo c
     await phone.getByRole('button', { name: 'Nova conversa em Intranet' }).click();
     await expect(phone.getByRole('textbox', { name: 'Mensagem' })).toBeVisible();
     await shot(phone, 'new');
+    // Anexo grande com a conexão caindo no meio: continua de onde parou e chega inteiro.
+    const big = Buffer.alloc(5 * 1024 * 1024 + 123, 'nexus');
+    let requests = 0;
+    await phone.route('**/api/upload/**', async (route) => {
+      requests++;
+      if (requests === 3) return route.abort('connectionreset');
+      // Chegou ao computador, mas a resposta se perdeu.
+      if (requests === 5) {
+        await route.fetch();
+        return route.abort('connectionreset');
+      }
+      return route.continue();
+    });
+    await phone
+      .getByLabel('Escolher arquivos para anexar')
+      .setInputFiles({ name: 'grande.txt', mimeType: 'text/plain', buffer: big });
+    await expect(phone.getByRole('button', { name: 'Cancelar envio' })).toBeVisible();
+    await shot(phone, 'uploading');
+    await expect(phone.getByTestId('attachment')).toContainText('grande.txt', { timeout: 20_000 });
+    await phone.unroute('**/api/upload/**');
+    const stored = fs.readdirSync(path.join(ws.rootPath, '.nexus', 'anexos'));
+    expect(stored).toHaveLength(1);
+    expect(fs.readFileSync(path.join(ws.rootPath, '.nexus', 'anexos', stored[0]!)).equals(big)).toBe(true);
+    await phone.getByRole('button', { name: 'Remover anexo grande.txt' }).click();
     await phone.getByRole('button', { name: 'Voltar' }).click();
 
     const areas = phone.getByRole('navigation', { name: 'Áreas' });
