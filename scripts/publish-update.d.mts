@@ -13,3 +13,4 @@ export function publish(args: {
   destDir: string;
   now?: Date;
 }): Promise<PublishedManifest>;
+export function pruneInstallers(args: { dir: string; base: string; version: string }): string[];

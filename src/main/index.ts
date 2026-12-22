@@ -49,6 +49,7 @@ import { UsageService, type CreateUsageQuery } from './agent/usage-service';
 import { SessionManager } from './agent/session-manager';
 import { AttachmentMaintenance } from './core/chat/attachment-maintenance';
 import { AttachmentService } from './core/chat/attachment-service';
+import { convertToJpeg } from './platform/image-convert';
 import { ChatService } from './core/chat/chat-service';
 import { CodeWatcher } from './core/code/code-watcher';
 import { CodeService } from './core/code/code-service';
@@ -372,6 +373,7 @@ function bootstrap(): void {
       const image = nativeImage.createFromPath(file);
       return image.isEmpty() ? null : image.resize({ height: 160 }).toDataURL();
     },
+    convertToJpeg,
   });
   const chat = new ChatService({
     db: db.db,

@@ -45,11 +45,18 @@ test('anexos: guarda no Workspace, confere o conteúdo e recusa o que não é im
     // Um executável com nome e tipo de imagem não passa: o conteúdo é conferido.
     const fake = Buffer.from('MZ\x90\x00programa').toString('base64');
     expect(await save('virus.png', 'image/png', fake)).toMatchObject({ ok: false, error: { code: 'VALIDATION' } });
-    // Tipo fora da lista é recusado antes de chegar ao serviço.
+    // Programa com o próprio nome também não.
     expect(await save('a.exe', 'application/x-msdownload', fake)).toMatchObject({
       ok: false,
-      error: { code: 'INVALID_INPUT' },
+      error: { code: 'VALIDATION' },
     });
+    // Qualquer outro arquivo entra, com a extensão original.
+    const csv = (await save('contas.csv', 'text/csv', Buffer.from('a;b\n1;2').toString('base64'))) as {
+      ok: true;
+      data: { id: string; mime: string; ext?: string };
+    };
+    expect(csv).toMatchObject({ ok: true, data: { mime: 'application/octet-stream', ext: '.csv' } });
+    expect(fs.existsSync(path.join(ws.rootPath, '.nexus', 'anexos', `${csv.data.id}.csv`))).toBe(true);
     // O id vem do main: um id forjado não abre nenhum arquivo.
     const forged = await page.evaluate((a) => window.nexus.invoke('attachments:thumb', a), {
       workspaceId: ws.id,

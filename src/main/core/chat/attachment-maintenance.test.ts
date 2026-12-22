@@ -31,8 +31,8 @@ beforeEach(() => {
 afterEach(() => fs.rmSync(root, { recursive: true, force: true }));
 
 /** Guarda um anexo e põe a data de modificação `days` dias atrás. */
-function add(days: number): string {
-  const a = service.save({ workspaceId: ws, name: 'a.png', mime: 'image/png', data: PNG.toString('base64') });
+async function add(days: number): Promise<string> {
+  const a = await service.save({ workspaceId: ws, name: 'a.png', mime: 'image/png', data: PNG.toString('base64') });
   const file = service.pathOf(ws, a);
   const when = new Date(NOW - days * DAY);
   fs.utimesSync(file, when, when);
@@ -41,10 +41,10 @@ function add(days: number): string {
 const exists = (id: string) => fs.existsSync(path.join(root, '.nexus', 'anexos', `${id}.png`));
 
 describe('limpeza de anexos', () => {
-  it('automática: só apaga o que nunca foi enviado e já passou de 3 dias', () => {
-    const recentOrphan = add(1);
-    const oldOrphan = add(5);
-    const oldSent = add(200);
+  it('automática: só apaga o que nunca foi enviado e já passou de 3 dias', async () => {
+    const recentOrphan = await add(1);
+    const oldOrphan = await add(5);
+    const oldSent = await add(200);
     sent.add(oldSent);
     expect(maintenance.pruneOrphans()).toEqual({ removed: 1, freedBytes: PNG.length });
     expect(exists(oldOrphan)).toBe(false);
@@ -52,25 +52,25 @@ describe('limpeza de anexos', () => {
     expect(exists(oldSent)).toBe(true);
   });
 
-  it('pedida pelo usuário: apaga também os anexos de mensagens que passaram do prazo', () => {
-    const newSent = add(10);
-    const oldSent = add(120);
+  it('pedida pelo usuário: apaga também os anexos de mensagens que passaram do prazo', async () => {
+    const newSent = await add(10);
+    const oldSent = await add(120);
     sent.add(newSent).add(oldSent);
     expect(maintenance.cleanup(90).removed).toBe(1);
     expect(exists(oldSent)).toBe(false);
     expect(exists(newSent)).toBe(true);
   });
 
-  it('nunca apaga o anexo de uma mensagem que ainda espera na fila', () => {
-    const waiting = add(400);
+  it('nunca apaga o anexo de uma mensagem que ainda espera na fila', async () => {
+    const waiting = await add(400);
     queued.add(waiting);
     expect(maintenance.cleanup(30)).toEqual({ removed: 0, freedBytes: 0 });
     expect(exists(waiting)).toBe(true);
   });
 
-  it('só mexe em arquivos que o Nexus guardou (nome de id), nunca em outros', () => {
+  it('só mexe em arquivos que o Nexus guardou (nome de id), nunca em outros', async () => {
     const dir = path.join(root, '.nexus', 'anexos');
-    add(1);
+    await add(1);
     fs.writeFileSync(path.join(dir, 'anotacao-do-usuario.txt'), 'meu');
     const old = new Date(NOW - 500 * DAY);
     fs.utimesSync(path.join(dir, 'anotacao-do-usuario.txt'), old, old);
@@ -78,13 +78,13 @@ describe('limpeza de anexos', () => {
     expect(fs.existsSync(path.join(dir, 'anotacao-do-usuario.txt'))).toBe(true);
   });
 
-  it('informa quantos arquivos há e quanto espaço ocupam', () => {
-    add(1);
-    add(2);
+  it('informa quantos arquivos há e quanto espaço ocupam', async () => {
+    await add(1);
+    await add(2);
     expect(maintenance.usage()).toEqual({ count: 2, bytes: PNG.length * 2 });
   });
 
-  it('sem a pasta de anexos ainda, não há o que contar nem apagar', () => {
+  it('sem a pasta de anexos ainda, não há o que contar nem apagar', async () => {
     expect(maintenance.usage()).toEqual({ count: 0, bytes: 0 });
     expect(maintenance.cleanup(30)).toEqual({ removed: 0, freedBytes: 0 });
   });

@@ -1,6 +1,6 @@
 import { ArrowUp, Paperclip, Square, X } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { ATTACHMENT_MAX_BYTES, ATTACHMENT_MAX_PER_MESSAGE, ATTACHMENT_MIMES, type Attachment } from '@shared/chat';
+import { ATTACHMENT_MAX_BYTES, ATTACHMENT_MAX_PER_MESSAGE, type Attachment } from '@shared/chat';
 import { cn } from '@renderer/lib/cn';
 import { invoke } from '@renderer/lib/ipc';
 import { AttachmentChip } from './AttachmentChip';
@@ -131,11 +131,6 @@ export function Composer({
         setAttachError({ message: `No máximo ${ATTACHMENT_MAX_PER_MESSAGE} arquivos por mensagem.` });
         break;
       }
-      const mime = file.type as Attachment['mime'];
-      if (!ATTACHMENT_MIMES.includes(mime)) {
-        setAttachError({ message: `"${file.name || 'arquivo'}": só imagens (PNG, JPG, GIF, WebP) e PDF.` });
-        continue;
-      }
       if (file.size > ATTACHMENT_MAX_BYTES) {
         setAttachError({ message: `"${file.name}" passa do limite de ${ATTACHMENT_MAX_BYTES / 1024 / 1024} MB.` });
         continue;
@@ -145,8 +140,8 @@ export function Composer({
       try {
         const saved = await invoke('attachments:save', {
           workspaceId,
-          name: file.name || (mime === 'application/pdf' ? 'documento.pdf' : 'imagem.png'),
-          mime,
+          name: file.name || (file.type === 'application/pdf' ? 'documento.pdf' : 'imagem.png'),
+          mime: file.type,
           data: await toBase64(file),
         });
         const thumb = saved.mime.startsWith('image/')
@@ -222,7 +217,6 @@ export function Composer({
         multiple
         hidden
         aria-label="Escolher arquivos para anexar"
-        accept={ATTACHMENT_MIMES.join(',')}
         onChange={(e) => {
           void addFiles([...(e.target.files ?? [])]);
           e.target.value = '';

@@ -15,16 +15,30 @@ export const activitySchema = z.object({
 });
 export type Activity = z.infer<typeof activitySchema>;
 
-/** Tipos de anexo aceitos no chat (o Claude lê imagens e PDFs com a ferramenta Read). */
-export const ATTACHMENT_MIMES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'application/pdf'] as const;
-export const ATTACHMENT_MAX_BYTES = 20 * 1024 * 1024;
-export const ATTACHMENT_MAX_PER_MESSAGE = 5;
+/**
+ * Tipos de anexo. O Claude vê imagens e PDFs com a ferramenta Read; fotos que ele não lê (DNG, HEIC...) viram JPEG ao
+ * serem guardadas, e qualquer outro arquivo vai como `application/octet-stream`, com a extensão original em `ext`.
+ */
+export const ATTACHMENT_MIMES = [
+  'image/png',
+  'image/jpeg',
+  'image/gif',
+  'image/webp',
+  'application/pdf',
+  'application/octet-stream',
+] as const;
+/** Cabe uma foto ProRAW (DNG) de 48 MP do iPhone. */
+export const ATTACHMENT_MAX_BYTES = 120 * 1024 * 1024;
+export const ATTACHMENT_MAX_PER_MESSAGE = 10;
+/** Extensão guardada de um arquivo comum (sem ela, `.bin`). */
+export const ATTACHMENT_EXT = /^\.[a-z0-9]{1,10}$/;
 
 /** Arquivo anexado a uma mensagem: guardado em `.nexus/anexos` do Workspace (o caminho é derivado do id). */
 export const attachmentSchema = z.object({
   id: z.uuid(),
   name: z.string().min(1).max(200),
   mime: z.enum(ATTACHMENT_MIMES),
+  ext: z.string().regex(ATTACHMENT_EXT).optional(),
   size: z.number().int().nonnegative(),
 });
 export type Attachment = z.infer<typeof attachmentSchema>;

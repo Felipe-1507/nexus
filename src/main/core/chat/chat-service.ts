@@ -1088,7 +1088,7 @@ export function promptWithAttachments(text: string, files: Array<{ name: string;
   const intro = text || 'Veja os arquivos anexados.';
   return `${intro}
 
-[Arquivos anexados a esta mensagem. Abra cada um com a ferramenta Read: ${list}]`;
+[Arquivos anexados a esta mensagem. Abra cada um com a ferramenta Read (ou, se ela não ler o tipo, com o que for adequado): ${list}]`;
 }
 
 export function titleFrom(text: string): string {

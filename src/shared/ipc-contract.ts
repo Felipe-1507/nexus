@@ -2,7 +2,6 @@ import { z } from 'zod';
 import {
   ATTACHMENT_MAX_BYTES,
   attachmentSchema,
-  ATTACHMENT_MIMES,
   chatMessageSchema,
   conversationSchema,
   enqueueMessageSchema,
@@ -82,7 +81,8 @@ export type AppInfo = z.infer<typeof appInfoSchema>;
 export const saveAttachmentSchema = z.object({
   workspaceId: z.uuid(),
   name: z.string().trim().min(1).max(200),
-  mime: z.enum(ATTACHMENT_MIMES),
+  /** Tipo informado pelo navegador (pode vir vazio); quem decide é o conteúdo do arquivo. */
+  mime: z.string().max(200),
   /** Conteúdo em base64 (sem o prefixo data:). */
   data: z.string().max(Math.ceil((ATTACHMENT_MAX_BYTES * 4) / 3) + 16),
 });

@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { updateManifestSchema } from '../src/shared/app-update';
-import { publish, sha512File } from './publish-update.mjs';
+import { pruneInstallers, publish, sha512File } from './publish-update.mjs';
 
 let dir: string;
 beforeEach(() => {
@@ -37,6 +37,22 @@ describe('publish-update', () => {
     expect(fs.readFileSync(path.join(dest, manifest.file)).equals(content)).toBe(true);
     expect(fs.readdirSync(dest).sort()).toEqual(['Nexus-1.2.3-instalador.exe', 'nexus-update.json']);
     expect(await sha512File(installer)).toBe(manifest.sha512);
+  });
+
+  it('apaga os instaladores antigos e mantém a versão publicada, a anterior e os outros arquivos', () => {
+    const keep = [
+      'Nexus-0.10.0-instalador.exe',
+      'Nexus-0.10.0-instalador.exe.blockmap',
+      'Nexus-0.11.0-instalador.exe',
+      'Nexus-0.12.0-instalador.exe',
+      'Outro-0.1.0-instalador.exe',
+      'nexus-update.json',
+    ];
+    const old = ['Nexus-0.2.0-instalador.exe', 'Nexus-0.9.1-instalador.exe', 'Nexus-0.9.1-instalador.exe.blockmap'];
+    for (const name of [...keep, ...old]) fs.writeFileSync(path.join(dir, name), 'x');
+    expect(pruneInstallers({ dir, base: 'Nexus', version: '0.11.0' }).sort()).toEqual(old);
+    expect(fs.readdirSync(dir).sort()).toEqual(keep);
+    expect(pruneInstallers({ dir: path.join(dir, 'nao-existe'), base: 'Nexus', version: '0.11.0' })).toEqual([]);
   });
 
   it('recusa versão inválida e instalador ausente', async () => {
