@@ -74,6 +74,7 @@ export function Composer({
   );
   const [uploading, setUploading] = useState(0);
   const [progress, setProgress] = useState(0);
+  const [batch, setBatch] = useState({ index: 0, total: 0 });
   const upload = useRef<AbortController | null>(null);
   // Saiu da conversa no meio do envio: o anexo não teria onde aparecer.
   useEffect(() => () => upload.current?.abort(), [draftKey]);
@@ -133,7 +134,7 @@ export function Composer({
     const controller = new AbortController();
     upload.current = controller;
     let room = ATTACHMENT_MAX_PER_MESSAGE - attachments.length;
-    for (const file of files) {
+    for (const [i, file] of files.entries()) {
       if (controller.signal.aborted) break;
       if (room <= 0) {
         setAttachError({ message: `No máximo ${ATTACHMENT_MAX_PER_MESSAGE} arquivos por mensagem.` });
@@ -146,6 +147,7 @@ export function Composer({
       room--;
       setUploading((n) => n + 1);
       setProgress(0);
+      setBatch({ index: i + 1, total: files.length });
       try {
         const saved = await saveAttachment({
           workspaceId,
@@ -208,7 +210,7 @@ export function Composer({
             <span className="flex items-center gap-1 text-xs text-muted">
               {progress >= 1
                 ? 'Preparando o arquivo…'
-                : `Anexando…${progress > 0 ? ` ${Math.floor(progress * 100)}%` : ''}`}
+                : `Anexando${batch.total > 1 ? ` ${batch.index} de ${batch.total}` : ''}… ${Math.floor(progress * 100)}%`}
               <button
                 type="button"
                 onClick={() => upload.current?.abort()}

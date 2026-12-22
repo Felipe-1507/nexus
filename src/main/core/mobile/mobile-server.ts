@@ -181,6 +181,12 @@ export class MobileServer {
     if (req.method === 'GET') {
       if (pathname === '/api/events') return this.events(req, res);
       if (pathname === '/api/session') return this.json(res, 200, { loggedIn: this.deps.auth.check(tokenOf(req)) });
+      const upload = /^\/api\/upload\/([0-9a-f]{32})$/.exec(pathname);
+      if (upload) {
+        const owner = tokenOf(req);
+        if (!owner || !this.deps.auth.check(owner)) return this.json(res, 401, { error: 'Entre de novo.' });
+        return this.json(res, 200, { received: this.uploads.received(upload[1]!, owner) });
+      }
       return this.file(pathname, res);
     }
     if (req.method !== 'POST') return this.json(res, 405, { error: 'Método não aceito.' });
@@ -229,12 +235,14 @@ export class MobileServer {
     if (!match) return this.json(res, 404, { error: 'Não encontrado.' });
     const id = match[1]!;
     if (match[2] === 'cancel') {
+      this.logUpload('Anexo do celular interrompido', await readJson(req, SMALL_BODY));
       this.uploads.remove(id, token);
       return this.json(res, 200, { ok: true });
     }
     if (match[2] === 'finish') {
       const body = ((await readJson(req, SMALL_BODY)) ?? {}) as Record<string, unknown>;
       const { workspaceId, name, mime } = body;
+      this.logUpload('Anexo do celular chegou com falhas no caminho', body);
       const result = this.uploads.finish(id, token, Number(body.size), (bytes) =>
         this.deps.dispatch('attachments:save', { workspaceId, name, mime, data: bytes.toString('base64') }),
       );
@@ -244,6 +252,19 @@ export class MobileServer {
     const received = this.uploads.append(id, token, offset, await readBody(req, MOBILE_CHUNK_BYTES));
     if (received === 'too-large') throw new BodyTooLarge();
     return this.json(res, 200, { received });
+  }
+
+  /** O que deu errado no celular durante o envio, contado por ele (lá não há registro). */
+  private logUpload(message: string, body: unknown): void {
+    const problems = (body as { problems?: unknown } | null | undefined)?.problems;
+    if (!Array.isArray(problems) || problems.length === 0) return;
+    this.deps.onError(
+      message,
+      problems
+        .slice(0, 6)
+        .map((p) => String(p).slice(0, 120))
+        .join(' | '),
+    );
   }
 
   private events(req: IncomingMessage, res: ServerResponse): void {

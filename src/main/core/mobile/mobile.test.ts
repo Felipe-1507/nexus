@@ -220,6 +220,10 @@ describe('MobileServer', () => {
     expect((await post('?offset=0', Buffer.from('abc'))).body).toEqual({ received: 3 });
     expect((await post('?offset=0', Buffer.from('abc'))).body).toEqual({ received: 3 });
     expect((await post('?offset=9', Buffer.from('zzz'))).body).toEqual({ received: 3 });
+    expect(JSON.parse((await request('GET', `/api/upload/${id}`, { headers: { cookie } })).body)).toEqual({
+      received: 3,
+    });
+    expect((await request('GET', `/api/upload/${id}`)).status).toBe(401);
     const end = { workspaceId: 'w', name: 'a.txt', mime: 'text/plain', size: 5 };
     expect((await post('/finish', end)).body).toEqual({ received: 3 });
     // Outro login não enxerga nem mexe neste envio.

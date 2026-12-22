@@ -32,3 +32,7 @@
 ## Anexos em pedaços (0.20.1)
 
 O iPhone derruba a conexão e pausa a página quando a tela apaga, então um envio único de um arquivo grande se perdia inteiro. O celular passou a mandar o arquivo em pedaços de 1 MB, em binário (sem o base64, um terço menor), por `/api/upload/<id>` (`mobile-uploads.ts` e `mobile/upload.ts`). Ao voltar, continua de onde parou. No fim, o servidor chama o mesmo `attachments:save` do computador. Cada envio pertence ao login que o começou, fica só na memória (no máximo 3) e some depois de 1 hora parado.
+
+### Correção (0.20.3)
+
+No iPhone real, o envio não saía do primeiro pedaço: as medições no computador mostram o pedaço de 1 MB chegando inteiro a cada 62 s (prazo do pedido mais a espera) e a conexão respondida, sem a página avançar. A causa provável é o corpo do pedido ser um trecho do arquivo (`Blob`). Agora cada pedaço é lido para a memória e sai por `XMLHttpRequest` (que informa o andamento); se a resposta não vier em 4 s, a página pergunta por `GET /api/upload/<id>` quanto chegou e segue dali. As falhas do caminho vão para o registro do computador.

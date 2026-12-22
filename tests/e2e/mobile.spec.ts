@@ -133,6 +133,11 @@ test('liga nas Configurações, entra com a senha no celular e desconecta pelo c
         await route.fetch();
         return route.abort('connectionreset');
       }
+      // Chegou, foi respondido e a página nunca recebeu a resposta (o que o iPhone fazia).
+      if (requests === 7) {
+        await route.fetch();
+        return;
+      }
       return route.continue();
     });
     await phone
